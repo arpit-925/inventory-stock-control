@@ -1,4 +1,33 @@
-# Assignment 02 — Inventory & Stock Control
+# Inventory & Stock Control
+
+An inventory management system built with React, Vite, Express, and MongoDB. The application is being implemented in milestones; this repository currently contains the Phase 1 application shell and API health check.
+
+## Local setup
+
+Requirements: Node.js 20 or newer and MongoDB 7 or newer.
+
+1. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI` and a private `JWT_SECRET`.
+2. Install and start the API:
+
+   ```sh
+   cd backend
+   npm install
+   npm run dev
+   ```
+
+3. In another terminal, install and start the frontend:
+
+   ```sh
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+The API health check is available at `http://localhost:5000/api/health`. Vite proxies `/api` requests to the local API.
+
+## Current status
+
+Phase 1 establishes the Express API shell, health endpoint, environment template, and light-theme React/Vite shell. Database models, authentication, inventory workflows, and deployment are upcoming milestones. See `docs/plan.md` for progress.
 
 ## The scenario
 
