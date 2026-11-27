@@ -2,6 +2,16 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { databaseStatus } from './config/db.js';
+import authRoutes from './routes/auth.js';
+import movementRoutes from './routes/movements.js';
+import categoryRoutes from './routes/categories.js';
+import locationRoutes from './routes/locations.js';
+import itemRoutes from './routes/items.js';
+import staffRoutes from './routes/staff.js';
+import alertRoutes from './routes/alerts.js';
+import dashboardRoutes from './routes/dashboard.js';
+import importExportRoutes from './routes/importExport.js';
 import { env } from './config/env.js';
 
 const app = express();
@@ -9,18 +19,46 @@ const app = express();
 app.disable('x-powered-by');
 app.use(helmet());
 app.use(cors({ origin: env.clientUrl }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '5mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 
 app.get('/api/health', (_req, res) => {
-  res.status(200).json({ status: 'ok', service: 'inventory-api' });
+  const database = databaseStatus();
+  res.status(database === 'connected' ? 200 : 503).json({
+    status: database === 'connected' ? 'ok' : 'degraded', server: 'available', service: 'inventory-api', database,
+  });
 });
+
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health' || databaseStatus() === 'connected') return next();
+  return res.status(503).json({ message: 'Database is not ready' });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/movements', movementRoutes);
+app.use('/api/categories', categoryRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/items', itemRoutes);
+app.use('/api/staff', staffRoutes);
+app.use('/api/alerts', alertRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/import-export', importExportRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ message: 'Route not found' });
 });
 
 app.use((error, _req, res, _next) => {
+  if (error?.name === 'ZodError') {
+    return res.status(400).json({ message: 'Invalid request', issues: error.issues });
+  }
+  if (error?.code === 11000) {
+    return res.status(409).json({ message: 'A record with this value already exists' });
+  }
+  if (error?.name === 'ValidationError') {
+    return res.status(400).json({ message: 'Validation failed', issues: Object.values(error.errors).map(({ path, message }) => ({ path, message })) });
+  }
+  if (error?.name === 'CastError') return res.status(400).json({ message: 'Invalid identifier or value' });
   const status = error.status || 500;
   res.status(status).json({
     message: status === 500 ? 'An unexpected server error occurred' : error.message,

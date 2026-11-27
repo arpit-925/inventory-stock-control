@@ -1,21 +1,37 @@
-# AI prompts
+# AI prompts used
 
-The prompts you actually used, in the order you used them, grouped by what you were trying to achieve. For each significant one: what you asked, what you got back, and what you had to correct.
+This log records the substantive prompts from this development session and corrections made after running the code. User-provided master prompts are summarized by their exact purpose rather than copied in full.
 
-Include at least one prompt that produced something wrong, and what you did about it.
-
-If you did not use AI at all, say so here, and describe your process instead.
-
-## Repository inspection and Phase 1 foundation
+## 1. Repository inspection and Phase 1
 
 ### Prompt
 
-“Develop the complete Inventory & Stock Control application in the existing repository, preserving its stack, proceeding phase by phase, and starting with repository inspection and Phase 1. Use a white light theme. Keep documentation and verification aligned with what is actually implemented.”
+The pasted “COMPLETE MASTER DEVELOPMENT PROMPT” asked to inspect the existing repository, report its frontend/backend/dependencies/Git state and missing requirements, then begin Phase 1 without generating the whole application at once. It required a white/light theme and honest verification.
 
 ### What you got
 
-The initial inspection found documentation templates and an empty application scaffold. Phase 1 added an Express health endpoint and a basic React/Vite shell.
+The repository inspection found only documentation templates, backend dependencies with empty source directories, an empty frontend, and one initial Git commit. The first implementation added the Express health endpoint, environment template, and React/Vite shell.
 
 ### What you corrected
 
-The first frontend install attempt failed because npm could not write its cache under the user profile in the sandbox. A permission-elevated retry did not complete in a reasonable time and was stopped; the build remains unverified.
+The first npm attempt could not use the user-level cache in the sandbox. Moving the npm cache into `frontend/.npm-cache` (ignored by Git) let npm expose a dependency conflict: `@vitejs/plugin-react@latest` required Vite 8 while the project uses Vite 6. The plugin was pinned to compatible 4.x, install succeeded, and the production build passed.
+
+## 2. End-to-end execution
+
+### Prompt
+
+The pasted “MASTER EXECUTION PROMPT — END-TO-END DEVELOPMENT” asked to continue from the Phase 1 handoff, inspect current state, build all ten required goals incrementally, keep the light theme, test, document, and prepare deployment without claiming unverified work.
+
+### What you got
+
+The implementation added Mongoose models, initial API routes for auth/master data/items/movements, ledger aggregation, a seed script, alert/dashboard/CSV endpoints, and corresponding browser screens.
+
+### What you corrected
+
+The first Mongoose movement validation hook used a `next` callback. With the installed Mongoose version, validate middleware did not receive `next`; the test failed with `TypeError: next is not a function`. The hook was changed to synchronous middleware and tests then passed. A CSV parser draft also had a missing closing parenthesis, caught by `node --check`; it was fixed and parser/escaping tests were added.
+
+The dependency audit also surfaced advisories in the original router and nodemon ranges. React Router was upgraded to v7 and nodemon was pinned to the audited compatible version; both package audits then reported zero vulnerabilities.
+
+### Remaining verification
+
+The local MongoDB replica set and both seeded roles are verified. Ledger/workflow integration now covers timeline history, item CSV partial success, dashboard aggregates, alerts, access scopes, and edge cases. Browser visual QA and deployment remain unverified; see `docs/plan.md` for the current checklist.

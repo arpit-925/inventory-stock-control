@@ -1,0 +1,14 @@
+import { useEffect, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { api, messageFrom } from '../api.js';
+import { EmptyState, Modal, PageHeader, useToast, Toast } from '../components.jsx';
+
+export default function Categories() {
+  const { toast, notify, clear } = useToast(); const [rows, setRows] = useState([]); const [form, setForm] = useState({ name: '', description: '' }); const [editing, setEditing] = useState(null); const [open, setOpen] = useState(false);
+  async function load() { try { setRows((await api.get('/categories')).data); } catch (error) { notify(messageFrom(error), 'error'); } }
+  useEffect(() => { load(); }, []);
+  function start(row) { setEditing(row?._id || null); setForm(row ? { name: row.name, description: row.description || '' } : { name: '', description: '' }); setOpen(true); }
+  async function save(event) { event.preventDefault(); try { if (editing) await api.patch(`/categories/${editing}`, form); else await api.post('/categories', form); setOpen(false); notify('Category saved'); load(); } catch (error) { notify(messageFrom(error), 'error'); } }
+  async function remove(row) { if (!window.confirm(`Delete ${row.name}?`)) return; try { await api.delete(`/categories/${row._id}`); notify('Category deleted'); load(); } catch (error) { notify(messageFrom(error), 'error'); } }
+  return <><PageHeader title="Categories" description="Group products with a consistent set of managed categories." action={<button className="button primary" onClick={() => start()}><Plus size={16} />Add category</button>} /><div className="table-panel">{rows.length ? <div className="table-scroll"><table><thead><tr><th>CATEGORY</th><th>DESCRIPTION</th><th>ITEMS</th><th /></tr></thead><tbody>{rows.map((row) => <tr key={row._id}><td><strong>{row.name}</strong></td><td>{row.description || '—'}</td><td>{row.itemCount}</td><td className="actions-cell"><button className="icon-button" onClick={() => start(row)} aria-label="Edit category"><Pencil size={15} /></button><button className="icon-button danger-icon" onClick={() => remove(row)} aria-label="Delete category"><Trash2 size={15} /></button></td></tr>)}</tbody></table></div> : <EmptyState title="No categories yet" detail="Create categories before adding your first item." />}</div>{open && <Modal title={editing ? 'Edit category' : 'Add category'} onClose={() => setOpen(false)}><form className="form-stack" onSubmit={save}><label>Category name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label><label>Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setOpen(false)}>Cancel</button><button className="button primary">Save category</button></div></form></Modal>}<Toast toast={toast} onClose={clear} /></>;
+}

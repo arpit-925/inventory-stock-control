@@ -1,22 +1,55 @@
-# Plan
+# Development plan and QA audit
 
-## Progress log
+## Audit checklist
 
-### Phase 1 — repository inspection and setup
+### Verified complete for the tested flows
 
-- Inspected the existing tracked files, package manifest, Git status, remote, and history. The project was a single initialization commit with documentation templates and no application source. Backend folders and the frontend directory were empty; backend dependencies were already installed.
-- Kept the requested MERN direction. Added an Express application shell with security headers, CORS, JSON parsing, request logging, JSON errors, and `/api/health`; added a Vite/React light-theme shell and a development API proxy.
-- Estimated: one short setup session. Actual: one short setup session so far; backend health check passed. Frontend package installation could not be completed because npm cache access is blocked, so the browser build remains unverified.
-- Cut: none yet. No database or domain behavior is claimed complete.
+- [x] Manager and staff authentication, hashed passwords, JWT validation, inactive-user denial, role enforcement, and location checks.
+- [x] Ledger-derived stock, no-negative-stock enforcement, immutable movement events, concurrent issue protection, atomic transfers, and concurrent transfer protection.
+- [x] Item creation, field-change/note timeline content and actor, and no timeline/movement update or delete API.
+- [x] Item CSV import partial success with valid, duplicate, missing-field, invalid-category, and malformed-number rows; row numbers and field-level reasons; malformed quote rejection.
+- [x] Dashboard totals, assigned-location staff low-stock totals, distributions, and current-week chart quantities using isolated MongoDB fixtures.
+- [x] Alert dismissal, reset above reorder level, and reappearance below the level.
+- [x] Manager stock CSV export and staff export limited to assigned locations.
+- [x] Frontend production build and backend/frontend dependency audits.
 
-## Work plan
+### Partially complete
 
-- Build the database and seed flow after establishing a working API and client shell.
-- Implement auth and location authorization before adding manager and staff workflows.
-- Build the ledger before dashboard and alert calculations so all quantities have one source of truth.
-- Leave deployment and final submission notes until the application can be verified.
+- [ ] Item and category workflows: item create/edit/archive/restore are integration-tested; category CRUD and some inventory filter/sort combinations still need coverage.
+- [ ] Stock movements: receipt, issue, and transfer APIs are tested; valid adjustments and receipt CSV partial-success cases remain untested.
+- [ ] CSV: item import and stock export are verified; import size boundaries and formula-prefixed source values need more endpoint coverage.
+- [ ] Frontend screens exist for the primary routes, but no screen has completed browser-based visual QA in this pass.
+- [ ] Responsive layout, modal focus/keyboard behavior, table overflow, browser console, and network failures need direct browser checks.
 
-- How did you break the work into sessions?
-- What order did you build in, and why that order?
-- What did you estimate versus what it actually took?
-- What did you cut when you ran short?
+### Missing or outside current scope
+
+- [ ] No standalone Reports page or separate Transfers page; transfers are a stock-movement type.
+- [ ] Dashboard does not currently show recent movements, low-stock rows, or recent activity sections.
+- [ ] No supplier, purchase-order, or barcode workflows; these remain stretch scope.
+- [ ] No public deployment or live URL.
+- [ ] The browser helper surfaced user input in Edge and stopped UI automation. Do not claim full browser QA until control is available and every route is visually inspected.
+
+## Security and data-integrity findings
+
+- Fixed staff scope leakage in dashboard low-stock totals and alert lists/counts. These now calculate from stock at assigned locations.
+- CSV exports now prefix spreadsheet-formula-leading values; malformed unclosed quoted fields return HTTP 400; row failures include field paths and readable reasons.
+- Server-side JWT, account status, role, and location checks remain authoritative. Stock is not stored as a mutable item field. Ledger events and timeline events expose no edit/delete routes.
+- `backend/.env` is private and git-ignored. Never add it or its values to a commit or documentation.
+
+## Verification run
+
+- `backend npm test`: 13 pass, 3 opt-in suites skip without connection settings.
+- `backend npm run test:integration` with a disposable local replica-set URI: 2 pass (ledger concurrency and complete workflow suite).
+- `backend npm run test:api` against the seeded local API: 1 pass (manager/staff reads, login, roles, and location checks).
+- Local seed script and both seeded role logins: verified previously; development credentials remain in ignored `.env`.
+- `backend npm audit` and `frontend npm audit`: zero vulnerabilities.
+- `frontend npm run build`: passes. Dashboard route chunk is 399.86 kB uncompressed / 110.29 kB gzip; route-level lazy loading keeps it out of the initial chunk, so no chart replacement was justified.
+- Browser: login screen loaded in Edge, but browser automation detected user input before the sign-in flow. No interactive screen, responsive, console, or network QA is claimed.
+
+## Remaining work
+
+1. Resume browser control and inspect manager/staff roles on all routes at desktop and mobile widths; record console/network issues and fix them.
+2. Add coverage for valid adjustments, receipt CSV edge cases, category CRUD, and remaining inventory filters.
+3. Decide whether standalone Transfers/Reports and dashboard activity sections are required by the original assignment; implement only if required.
+4. Deploy only after browser QA, production environment setup, and explicit deployment authorization. Add actual URLs to `SUBMISSION.md` after verification.
+5. Review the final diff and create meaningful local commits; never commit `.env`, dependency caches, or build output.

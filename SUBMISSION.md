@@ -1,52 +1,53 @@
-# Submission
+# Submission status
 
-Fill this in and commit it. This is the first file we open.
+This project is **not submission-ready yet**. Core backend flows and production build pass, but browser QA is incomplete and no live deployment exists.
 
 ## Links
 
-- **GitHub repository:** <public repo URL>
-- **Live application:** <deployed URL>
+- **Repository:** https://github.com/arpit-925/inventory-stock-control
+- **Live application:** Not deployed
 
-## Notes for the reviewer
+## Verified flows
 
-<Anything we should know before opening the link — e.g. your host sleeps when idle and the first
-request can take up to a minute.>
+- Manager/staff login, inactive account denial, role authorization, and location restrictions.
+- Ledger-derived stock, issue concurrency, atomic and concurrent transfers, and negative-stock rejection.
+- Item creation/edit/archive/restore and immutable timeline creation, field changes, actor, and notes.
+- Item CSV partial success and location-scoped stock export.
+- Dashboard KPIs, category/location totals, movement chart, and staff-scoped low-stock count.
+- Alert dismissal, reset above reorder level, and reappearance below the level.
 
-## Demo credentials
+## Demo accounts
 
-| Role | Email | Password |
-|------|-------|----------|
-| <role 1> | | |
-| <role 2> | | |
-
-## Stack
-
-| Layer | What you used | Why |
-|-------|---------------|-----|
-| Frontend | | |
-| Backend | | |
-| Database | | |
-| Hosting | | |
+The local seed accounts are `manager@stockroom.demo`, `staff.one@stockroom.demo`, and `staff.two@stockroom.demo`. Their development passwords are configured in ignored `backend/.env`; no passwords or secrets are published here. Configure separate production accounts and secrets before deployment.
 
 ## Goal checklist
 
-Mark each honestly. Partial is fine — say what is partial.
-
 | # | Goal | Status | Notes |
 |---|------|--------|-------|
-| 1 | | Done / Partial / Not done | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
-| 8 | | | |
-| 9 | | | |
-| 10 | | | |
+| 1 | Accounts and roles | Verified flows | Manager/staff login, inactive-user denial, roles, and location checks pass database-backed tests. |
+| 2 | Items and categories | Partial | Item create/edit/archive/restore are integration-tested; category CRUD and full filter/sort combinations remain open. |
+| 3 | Stock movements | Partial | Receipt, issue, and transfer APIs are verified; valid adjustments and receipt CSV cases need coverage. |
+| 4 | Immutable stock ledger | Verified flows | Derived quantities, negative-stock rejection, concurrent issues/transfers, and transfer balances pass replica-set tests. |
+| 5 | Staff-location assignments | Verified flows | Server location enforcement and staff-scoped stock visibility pass integration tests; full assignment UI review remains. |
+| 6 | Server-side discovery | Partial | Search and pagination are exercised; category/location/low-stock filters and sorting need more coverage. |
+| 7 | CSV import/export | Partial | Item CSV partial success and stock export pass; receipt CSV and size boundaries remain open. |
+| 8 | Dashboard | Verified flows | KPI counts, category/location totals, eight-week buckets, and staff-scoped low-stock count pass fixture-backed tests. |
+| 9 | Immutable item timeline | Verified flows | Creation, name/category/reorder changes, actor, notes, and absent edit/delete APIs are tested. |
+| 10 | Low-stock alerts | Verified flows | Dismissal, reset, reappearance, and staff location scope pass integration tests. |
 
-## How much time did you actually spend?
+## Verification
 
-## What would you do next, with another 12 hours?
+- `backend npm test`: 13 pass, 3 opt-in suites skip without connection settings.
+- `backend npm run test:integration`: 2 replica-set integration suites pass.
+- `backend npm run test:api`: seeded manager/staff API suite passes.
+- Backend and frontend `npm audit`: zero vulnerabilities.
+- `frontend npm run build`: succeeds with route-level code splitting.
+- Browser QA: login page loaded, but automation stopped after Edge reported user input. No complete screen, responsive, console, or network QA is claimed.
 
-## What are you least happy with in this codebase, and why?
+## Remaining work
+
+Complete desktop/mobile browser QA, cover remaining valid-adjustment/receipt-import/category/filter cases, decide whether separate Reports/Transfers pages and dashboard activity sections are required, then deploy and record actual URLs. Do not add credentials to `.env.example` or commit `.env`.
+
+## Stack and deployment
+
+React 18, Vite 6, Tailwind, React Router 7, Axios, Lucide, Recharts, Node.js, Express 5, Mongoose, MongoDB replica set, JWT, bcryptjs, and Zod. Hosting is not configured. Render, Vercel, and MongoDB Atlas are documented targets only.
