@@ -75,7 +75,7 @@ export default function Dashboard() {
   return <div className="dashboard-v2">
     <PageHeader title="Inventory overview" description="Stock position, movement and attention items in one place." action={<div className="dashboard-header-actions">
       <button className="button secondary" onClick={load} disabled={loading}><RefreshCw size={15} className={loading ? 'spin-soft' : ''} />Refresh</button>
-      <button className="button primary" onClick={() => navigate('/movements?type=receipt')}><ArrowDownLeft size={15} />Receive stock</button>
+      <button className="button primary" onClick={() => navigate('/app/movements?type=receipt')}><ArrowDownLeft size={15} />Receive stock</button>
     </div>} />
 
     <div className="dashboard-toolbar">
@@ -125,15 +125,15 @@ export default function Dashboard() {
           </div>)}</div> : <EmptyState title="No locations available" detail="Locations assigned to your account will appear here." />}
         </Panel>
 
-        <Panel title="Needs attention" action={<button className="link-button" onClick={() => navigate('/alerts')}>View alerts</button>} className="low-stock-panel">
-          {data.lowStockItems.length ? <div className="low-stock-list">{data.lowStockItems.slice(0, 5).map((row) => <button className="low-stock-row" key={row._id} onClick={() => navigate(`/inventory/${row._id}`)}>
+        <Panel title="Needs attention" action={<button className="link-button" onClick={() => navigate('/app/alerts')}>View alerts</button>} className="low-stock-panel">
+          {data.lowStockItems.length ? <div className="low-stock-list">{data.lowStockItems.slice(0, 5).map((row) => <button className="low-stock-row" key={row._id} onClick={() => navigate(`/app/inventory/${row._id}`)}>
             <span className="low-stock-mark"><BellRing size={15} /></span><span className="low-stock-copy"><strong>{row.name}</strong><small>{row.sku} · {row.category || 'Uncategorized'}</small></span><span className="low-stock-qty"><strong>{number(row.onHand)}</strong><small>of {number(row.reorderLevel)}</small></span><span className="low-stock-status">{row.isDismissed ? 'Dismissed' : 'Reorder'}</span>
           </button>)}</div> : <EmptyState title="Stock levels are healthy" detail="Items at or below reorder level appear here." />}
         </Panel>
       </div>
 
       <div className="dashboard-activity-grid">
-        <Panel title="Recent stock movements" action={<button className="link-button" onClick={() => navigate('/movements')}>View all</button>} className="recent-movements-panel">
+        <Panel title="Recent stock movements" action={<button className="link-button" onClick={() => navigate('/app/movements')}>View all</button>} className="recent-movements-panel">
           {data.recentMovements.length ? <div className="table-scroll"><table className="dashboard-table"><thead><tr><th>Movement</th><th>Item</th><th>Quantity</th><th>Location</th><th>Recorded</th></tr></thead><tbody>{data.recentMovements.map((row) => <tr key={row._id}>
             <td><MovementLabel type={row.type} /></td><td><strong>{row.item?.name}</strong><small className="table-sub">{row.item?.sku}</small></td><td className="dashboard-move-qty">{row.type === 'issue' || (row.type === 'adjustment' && row.adjustmentDirection === 'decrease') ? <TrendingDown size={14} /> : <TrendingUp size={14} />}{number(row.quantity)} {row.item?.unit}</td><td>{row.type === 'transfer' ? `${row.sourceLocation?.code} → ${row.destinationLocation?.code}` : row.location?.name}</td><td>{new Date(row.createdAt).toLocaleDateString()}</td>
           </tr>)}</tbody></table></div> : <EmptyState title="No movements yet" detail="Your recent receipts, issues and transfers will appear here." />}
@@ -147,9 +147,9 @@ export default function Dashboard() {
       </div>
 
       <div className="dashboard-quick-actions"><span><strong>Quick actions</strong><small>Start a stock workflow</small></span><div>
-        <button className="button secondary" onClick={() => navigate('/movements?type=receipt')}><ArrowDownLeft size={15} />Receive</button>
-        <button className="button secondary" onClick={() => navigate('/movements?type=issue')}><ArrowUpRight size={15} />Issue</button>
-        <button className="button secondary" onClick={() => navigate('/movements?type=transfer')}><ArrowLeftRight size={15} />Transfer</button>
+        <button className="button secondary" onClick={() => navigate('/app/movements?type=receipt')}><ArrowDownLeft size={15} />Receive</button>
+        <button className="button secondary" onClick={() => navigate('/app/movements?type=issue')}><ArrowUpRight size={15} />Issue</button>
+        <button className="button secondary" onClick={() => navigate('/app/movements?type=transfer')}><ArrowLeftRight size={15} />Transfer</button>
       </div></div>
     </>}
   </div>;

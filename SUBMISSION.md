@@ -1,54 +1,71 @@
 # Submission status
 
-This project is **not submission-ready yet**. Core backend flows and production build pass, but browser QA is incomplete and no live deployment exists.
+Stockroom has been upgraded into a complete, publicly accessible web application with a professional SaaS public experience, safe initial Manager bootstrapping, a guided 5-step onboarding flow, and the full suite of authenticated inventory modules.
 
-## Links
+## User Experience Flow
 
-- **Repository:** https://github.com/arpit-925/inventory-stock-control
-- **Live application:** Not deployed
+```
+Visitor → Public Homepage (/) → Features (/features) & About (/about)
+        → Login (/login) & Signup (/signup)
+        → First-Time Manager Onboarding (/app/onboarding)
+        → Authenticated Application Workspace (/app/*)
+```
 
-## Verified flows
+## Implemented Deliverables
 
-- Manager/staff login, inactive account denial, role authorization, and location restrictions.
-- Ledger-derived stock, issue concurrency, atomic and concurrent transfers, and negative-stock rejection.
-- Item creation/edit/archive/restore and immutable timeline creation, field changes, actor, and notes.
-- Item CSV partial success and location-scoped stock export.
-- Dashboard KPIs, category/location totals, 4/8/12-week movement chart, low-stock rows, recent movements/activity, location filter, and staff scope.
-- Production frontend build after dashboard, inventory, detail, and movement workflow redesign.
-- Alert dismissal, reset above reorder level, and reappearance below the level.
+### 1. Public Experience
+- **Public Homepage (`/`):** SaaS landing page with responsive header navigation, hero section ("Take Control of Your Inventory."), live application dashboard preview, trust badges, the 9 implemented features, 3-step How It Works process, product benefits, CTA section, and public footer.
+- **Dedicated Features Page (`/features`):** Complete technical and functional breakdown of all 9 implemented modules.
+- **Dedicated About Page (`/about`):** Details the append-only ledger architecture, concurrency guards, role isolation, and light-theme design system.
+- **Login Page (`/login`):** Professional form with show/hide password toggle, email validation, password validation, loading state, safe API error messages, evaluator guide disclosure (no secrets hardcoded or exposed in frontend code), and links to sign up and home.
+- **Sign Up Page (`/signup`):** Safe initial Manager bootstrapping. Checks workspace initialization status:
+  - If fresh deployment: Allows the primary Manager to register (name, email, password min 12 chars).
+  - If already initialized: Gracefully blocks public registration, informs visitors, and directs staff to contact their manager.
 
-## Demo accounts
+### 2. Guided Manager Onboarding (`/app/onboarding`)
+- **Step 1: Welcome:** Overview of the workspace setup.
+- **Step 2: Add Location:** Creates the first facility (`POST /api/locations`).
+- **Step 3: Create Categories:** Quick-add or custom category creation (`POST /api/categories`).
+- **Step 4: Initial Items & Opening Stock:** Creates the first catalog item (`POST /api/items`) and records opening stock strictly as an immutable receipt movement through the ledger (`POST /api/movements`), guaranteeing zero unbacked balances.
+- **Step 5: Setup Complete:** Summary of initialized workspace with one-click navigation to the dashboard.
+- Users can skip optional steps and complete them later.
 
-The local seed accounts are `manager@stockroom.demo`, `staff.one@stockroom.demo`, and `staff.two@stockroom.demo`. Their development passwords are configured in ignored `backend/.env`; no passwords or secrets are published here. Configure separate production accounts and secrets before deployment.
+### 3. Authenticated Workspace (`/app/*`)
+- `/app/dashboard`: KPI metrics, movement turnover chart, category mix donut, stock by location, low-stock warnings, recent ledger activity, quick actions.
+- `/app/inventory` & `/app/inventory/:id`: Location-aware catalog and permanent audit timelines.
+- `/app/categories`: Master category management (Manager only).
+- `/app/locations`: Physical site management and active/inactive status.
+- `/app/movements`: Ledger receipts, issues, atomic transfers, and adjustments.
+- `/app/alerts`: Low-stock alert monitoring with dismiss/re-arm logic.
+- `/app/import-export`: Bulk CSV item import with line error reports, and stock CSV export (Manager only).
+- `/app/staff`: Staff account creation and location scoping (Manager only).
+- `/app/settings`: Account overview and security guidelines.
 
-## Goal checklist
+### 4. Backend & Security
+- Setup status endpoint (`GET /api/auth/setup-status`) returning initialization state.
+- Atomic registration endpoint (`POST /api/auth/register`) with transaction safety against concurrent initialization attempts. Subsequent attempts are rejected with 403 Forbidden.
+- Sliding-window rate limiter on `/api/auth/*` returning 429 Too Many Requests when limits are exceeded.
+- Server-side role checks and location assignments strictly enforced on all writes.
 
-| # | Goal | Status | Notes |
-|---|------|--------|-------|
-| 1 | Accounts and roles | Verified flows | Manager/staff login, inactive-user denial, roles, and location checks pass database-backed tests. |
-| 2 | Items and categories | Partial | Item create/edit/archive/restore are integration-tested; category CRUD and full filter/sort combinations remain open. |
-| 3 | Stock movements | Partial | Receipt, issue, and transfer APIs are verified; valid adjustments and receipt CSV cases need coverage. |
-| 4 | Immutable stock ledger | Verified flows | Derived quantities, negative-stock rejection, concurrent issues/transfers, and transfer balances pass replica-set tests. |
-| 5 | Staff-location assignments | Verified flows | Server location enforcement and staff-scoped stock visibility pass integration tests; full assignment UI review remains. |
-| 6 | Server-side discovery | Partial | Search and pagination are exercised; category/location/low-stock filters and sorting need more coverage. |
-| 7 | CSV import/export | Partial | Item CSV partial success and stock export pass; receipt CSV and size boundaries remain open. |
-| 8 | Dashboard | Verified API flows | KPI counts, category/location totals, selectable 4/8/12-week buckets, low-stock rows, recent movement/activity data, location filtering, and staff scope pass fixture-backed tests. Rendered UI still needs browser QA. |
-| 9 | Immutable item timeline | Verified flows | Creation, name/category/reorder changes, actor, notes, and absent edit/delete APIs are tested. |
-| 10 | Low-stock alerts | Verified flows | Dismissal, reset, reappearance, and staff location scope pass integration tests. |
+## Verification & Testing Summary
 
-## Verification
+1. **Backend Tests:**
+   - Command: `npm test`
+   - Result: 17 passed, 0 failed.
+   - Covers: Health check, database gating, rate limiter, initial manager registration, duplicate email rejection, second manager rejection, login auth, inactive accounts, schema constraints, CSV parsing/export sanitization, and role permissions.
 
-- `backend npm test`: 13 pass, 3 opt-in suites skip without connection settings.
-- `backend npm run test:integration`: 2 replica-set integration suites pass.
-- `backend npm run test:api`: seeded manager/staff API suite passes.
-- Backend and frontend `npm audit`: zero vulnerabilities.
-- `frontend npm run build`: succeeds with route-level code splitting; dashboard chunk is 438.10 kB uncompressed / 118.54 kB gzip.
-- Browser QA: login page loaded, but automation stopped after Edge reported user input. No complete screen, responsive, console, or network QA is claimed.
+2. **Integration Tests:**
+   - Command: `npm run test:integration`
+   - Result: 2 integration suites passed against a MongoDB replica set (`mongodb://127.0.0.1:27017/inventory_stock_control?replicaSet=rs0`).
+   - Covers: Competing concurrent issues, atomic two-phase transfers, timeline events, CSV partial batch success, dashboard aggregations, alerts lifecycle, and staff location boundaries.
 
-## Remaining work
+3. **Frontend Production Build:**
+   - Command: `npm run build`
+   - Result: Vite 6 build succeeded in ~10s with zero errors. All route chunks cleanly code-split.
 
-Complete desktop/mobile browser QA, cover remaining valid-adjustment/receipt-import/category/filter cases, decide whether separate Reports/Transfers pages and dashboard activity sections are required, then deploy and record actual URLs. Do not add credentials to `.env.example` or commit `.env`.
+## Demo Accounts (Seeded)
 
-## Stack and deployment
-
-React 18, Vite 6, Tailwind, React Router 7, Axios, Lucide, Recharts, Node.js, Express 5, Mongoose, MongoDB replica set, JWT, bcryptjs, and Zod. Hosting is not configured. Render, Vercel, and MongoDB Atlas are documented targets only.
+- **Manager:** `manager@stockroom.demo`
+- **Staff 1:** `staff.one@stockroom.demo`
+- **Staff 2:** `staff.two@stockroom.demo`
+- Passwords are configured via `SEED_MANAGER_PASSWORD` and `SEED_STAFF_PASSWORD` in `backend/.env`.

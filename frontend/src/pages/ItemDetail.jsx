@@ -27,7 +27,7 @@ export default function ItemDetail() {
   const totalOnHand = stockByLocation.reduce((sum, entry) => sum + entry.quantity, 0);
   const isLowStock = totalOnHand <= item.reorderLevel;
   return <>
-    <button className="back-link" onClick={() => navigate('/inventory')}><ArrowLeft size={16} />Back to inventory</button>
+    <button className="back-link" onClick={() => navigate('/app/inventory')}><ArrowLeft size={16} />Back to inventory</button>
     <PageHeader title={item.name} description={`${item.sku} · ${item.unit} · ${item.category?.name || 'Uncategorized'}`} action={<div className="header-actions">{user.role === 'manager' && <button className="button secondary" onClick={openEdit}><Pencil size={14} />Edit item</button>}<span className={`badge ${item.isArchived ? 'neutral' : 'success'}`}>{item.isArchived ? 'Archived' : 'Active item'}</span></div>} />
     <section className="item-detail-overview"><div><span>SKU</span><strong>{item.sku}</strong></div><div><span>Category</span><strong>{item.category?.name || 'Uncategorized'}</strong></div><div><span>Total on hand</span><strong>{totalOnHand} <small>{item.unit}</small></strong></div><div><span>Reorder level</span><strong>{item.reorderLevel} <small>{item.unit}</small></strong></div><div className={`item-stock-state ${isLowStock ? 'low' : ''}`}><span>Stock status</span><strong>{isLowStock ? 'Below reorder level' : 'Stock available'}</strong></div>{item.description && <p>{item.description}</p>}</section>
     {error && <div className="banner error">{error}</div>}

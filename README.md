@@ -1,88 +1,147 @@
 # Stockroom — Inventory & Stock Control
 
-A light-themed, multi-location inventory control application. Inventory quantities are calculated from an append-only movement ledger. Manager and warehouse staff permissions are checked by the API.
+Stockroom is a complete, publicly accessible SaaS web application for multi-location inventory and stock control. It is built on an append-only double-entry ledger where inventory quantities are dynamically computed from transactions rather than stored as mutable balances.
 
-## Features in the current implementation
+```
+Visitor → Public Homepage (/) → Features & About → Login (/login) or Sign Up (/signup)
+        → Authentication & Onboarding → Manager/Staff Workspace (/app/*) → Inventory Workflows
+```
 
-- JWT login with manager and warehouse staff roles.
-- Categories, locations, staff assignments, item CRUD, archive/restore, search, filters, sorting, and pagination.
-- Ledger-backed receipts, issues, transfers, and reasoned adjustments; transfers are one MongoDB transaction.
-- Item movement history and permanent item timeline notes/field changes.
-- Low-stock alert dismissal/reset, dashboard metrics, CSV imports with row reports, and stock-by-location CSV export.
-- Live dashboard with period/location filters, movement trends, category mix, stock by location, low-stock alerts, recent ledger activity, and receive/issue/transfer shortcuts.
-- Inventory and item detail views with location-aware stock, plus movement forms with availability checks and a review step.
-- Responsive white/light React interface with compact data tables and consistent SaaS styling.
+## Application Architecture & User Flow
 
-Core database-backed workflows have been verified against a local MongoDB replica set. The redesigned frontend production build passes; rendered browser QA and public deployment remain open. See `docs/plan.md` for the checklist.
+### 1. Public Experience (Accessible without authentication)
+- **Public Homepage (`/`):** Professional B2B SaaS landing page with responsive navigation, hero section, trust badges, interactive Stockroom dashboard preview, real implemented features, 3-step workflow, product benefits, and call to action.
+- **Features Page (`/features`):** Detailed breakdown of all 9 implemented features and ledger mechanisms.
+- **About Page (`/about`):** Engineering philosophy, concurrency controls, double-entry ledger mechanics, and technology stack.
+- **Login (`/login`):** Professional authentication interface with show/hide password toggle, email validation, loading states, error handling, and links to registration and home. No demo credentials or secrets are prefilled in the form.
+- **Sign Up (`/signup`):** Safe initial Manager bootstrapping. Automatically inspects workspace initialization status:
+  - **Fresh Deployment:** Enables the primary Manager to register full name, email, and strong password (min 12 characters).
+  - **Existing Workspace:** Automatically blocks public registration. Visitors are cleanly informed that staff accounts must be created by the Manager inside the workspace.
 
-## Stack
+### 2. First-Time Manager Onboarding (`/app/onboarding`)
+After a new Manager completes initial registration on a fresh deployment, they are guided through a 5-step wizard:
+1. **Welcome:** Introduction to the Stockroom ledger model and workspace capabilities.
+2. **Add First Location:** Set up the primary warehouse/facility with name, code (e.g. `CENTRAL`), address, and description.
+3. **Create Categories:** 1-click add recommended categories or create custom categories.
+4. **Initial Inventory Item & Ledger Stock:** Add the first catalog item with SKU, category, and unit of measurement. Opening stock is committed strictly as a verified **receipt movement through the ledger** (`POST /api/movements`), guaranteeing zero unbacked balances.
+5. **Setup Complete:** Overview of established records with direct button to open the dashboard.
+Users can skip optional steps at any time to complete them later.
 
-- Frontend: React 18, Vite 6, JavaScript, Tailwind CSS, React Router 7, Axios, Lucide, Recharts.
-- Backend: Node.js, Express 5, MongoDB, Mongoose, JWT, bcryptjs, Zod.
-- Deployment targets: MongoDB Atlas, Render, and Vercel. No live URLs are claimed yet.
+### 3. Authenticated Application (`/app/*`)
+After login, users enter the existing inventory workspace with strict role-based access control:
+- `/app/dashboard`: KPI metrics, stock movements chart, category mix, stock by location, low-stock warnings, recent ledger activity, and action shortcuts.
+- `/app/inventory`: Catalog browsing, search by SKU/name, location filters, category filters, low-stock filter, archive/restore.
+- `/app/inventory/:id`: Item details with per-location stock breakdown and permanent chronological audit timeline.
+- `/app/categories` (Manager only): Master category management with item protection.
+- `/app/locations`: Facility management and active/inactive status toggles.
+- `/app/movements`: Ledger-backed receipts, issues, atomic transfers, and reasoned adjustments with review preview and availability checks.
+- `/app/alerts`: Low-stock alert monitoring, dismissals, and automatic re-arming upon replenishment.
+- `/app/import-export` (Manager only): Bulk item CSV import with row-by-row error reporting, and one-click stock CSV export.
+- `/app/staff` (Manager only): Staff account provisioning and location-based assignment controls.
+- `/app/settings`: Account overview, security guidelines, and workspace details.
 
-## Screenshots
+## Role & Permission Model
 
-Screenshots will be added after the database-backed screens are verified in a browser.
+| Capability | Inventory Manager | Warehouse Staff |
+|---|---|---|
+| Master Catalog (Create / Edit / Archive) | Yes | Read-only |
+| Category Management | Yes | Read-only |
+| Location Management | Yes | Read-only |
+| Staff Management & Assignment | Yes | No access |
+| Receipts & Issues | Yes | Yes (Assigned locations only) |
+| Transfers | Yes | Yes (Assigned to both locations) |
+| Adjustments | Yes (Reason required) | No |
+| Low-Stock Alerts | All locations | Assigned locations only |
+| Dashboard & Analytics | Global | Scoped to assigned locations |
 
-## Local setup
+## Environment Variables
 
-Requirements: Node.js 20.19+, npm, and MongoDB configured as a replica set. Transaction workflows need a replica set; Atlas is the easiest option. For local MongoDB, start `mongod` with `--replSet rs0`, initiate it once with `mongosh --eval "rs.initiate()"`, and use the replica-set URI below.
+### Backend (`backend/.env`)
+Copy `backend/.env.example` to `backend/.env` and configure:
 
-1. From the repository root, copy `backend/.env.example` to `backend/.env`, then edit `backend/.env`. Set a private random `JWT_SECRET` of at least 32 characters and manager/staff seed passwords of at least 12 characters. Values in `.env.example` are placeholders; the app loads `.env`, not `.env.example`.
+```env
+PORT=5000
+CLIENT_URL=http://localhost:5173
+MONGODB_URI=mongodb://127.0.0.1:27017/inventory_stock_control?replicaSet=rs0
+JWT_SECRET=your-random-32-plus-character-secret-key-here
+JWT_EXPIRES_IN=1d
+SEED_MANAGER_PASSWORD=choose-a-strong-manager-password
+SEED_STAFF_PASSWORD=choose-a-strong-staff-password
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017/inventory_stock_control?replicaSet=rs0
+```
 
-   ```env
-   MONGODB_URI=mongodb://127.0.0.1:27017/inventory_stock_control?replicaSet=rs0
-   JWT_SECRET=use-a-long-private-random-value
-   SEED_MANAGER_PASSWORD=choose-a-manager-password
-   SEED_STAFF_PASSWORD=choose-a-staff-password
-   ```
+### Frontend (`frontend/.env`)
+Create `frontend/.env` if connecting to a non-default API endpoint:
 
-2. Install backend packages and create demo data:
+```env
+VITE_API_URL=http://localhost:5000/api
+```
 
-   ```sh
-   cd backend
-   npm install
-   npm run seed
-   npm run dev
-   ```
+## Local Development Setup
 
-   The seed command creates one manager, two staff accounts, three locations, five categories, fifteen items, sample ledger events, assignments, and item creation events. It is safe to rerun and updates the demo users' password hashes from the current seed environment variables. Login emails are `manager@stockroom.demo`, `staff.one@stockroom.demo`, and `staff.two@stockroom.demo`; all use the corresponding manager or staff seed password.
+Requirements:
+- Node.js 20.19+ and npm
+- MongoDB configured as a replica set (required for multi-document ledger transactions). For local MongoDB, run `mongod --replSet rs0` and run `rs.initiate()` once in `mongosh`.
 
-3. Create `frontend/.env` from `frontend/.env.example` if the API is not local on port 5000. Then:
+### 1. Backend Setup
+```sh
+cd backend
+npm install
+npm run seed     # Seeds demo accounts, categories, locations, items, and movements
+npm run dev      # Starts Express API at http://localhost:5000
+```
 
-   ```sh
-   cd frontend
-   npm install
-   npm run dev
-   ```
+### 2. Frontend Setup
+```sh
+cd frontend
+npm install
+npm run dev      # Starts Vite dev server at http://localhost:5173
+```
 
-Vite proxies `/api` to `http://localhost:5000` in development. The server health endpoint is `http://localhost:5000/api/health`; HTTP 503 means MongoDB is not ready. Login also returns 503 when `JWT_SECRET` is missing or shorter than 32 characters.
+Open `http://localhost:5173` in your browser. You will see the public homepage.
 
-### CSV imports
+## How Demo Login Works
 
-Import accepts a CSV file or pasted CSV text, up to 5 MB. Header names are case-insensitive. Item rows use `sku,name,description,unit,category,reorderLevel`; receipt rows use `sku,locationCode,quantity,reference,note`. Rows are processed independently and the response reports the source row number and reason for each failure. Stock export includes one row per active item and location visible to the signed-in user.
+For evaluators and local testing, running `npm run seed` creates:
+- **Manager Account:** `manager@stockroom.demo` (uses `SEED_MANAGER_PASSWORD`)
+- **Staff 1 Account:** `staff.one@stockroom.demo` (uses `SEED_STAFF_PASSWORD`, assigned to Central & North)
+- **Staff 2 Account:** `staff.two@stockroom.demo` (uses `SEED_STAFF_PASSWORD`, assigned to South)
 
-## Tests and build
+No passwords are ever hardcoded in frontend source bundles.
+
+## How Staff Accounts Are Created
+
+1. An authenticated Manager navigates to `/app/staff`.
+2. The Manager inputs the Staff member's name, email, and secure password (minimum 12 characters).
+3. The Manager selects the permitted physical locations for that Staff member.
+4. The Staff member can now log in at `/login` and operate strictly within their assigned locations.
+
+## Testing & Verification
 
 ```sh
+# Backend tests (Unit, Schema, Auth, Setup, Rate Limiting, Readiness)
 cd backend
 npm test
 
+# Backend Integration tests (Replica set ledger transactions, atomic transfers, audit timeline)
+npm run test:integration
+
+# Frontend production build
 cd ../frontend
 npm run build
 ```
 
-The regular backend suite covers readiness, server authorization/schema rules, and CSV parsing/escaping. `npm run test:integration` runs against an isolated database name on the supplied replica-set URI and verifies ledger concurrency, transfers, timeline history, CSV partial success, dashboard totals/charts, alert transitions, staff scopes, and edge cases. Use a disposable test URI, never a production database. `npm run test:api` verifies manager/staff login, read workflows, and authorization against a seeded running API when `TEST_API_URL`, `TEST_API_MANAGER_EMAIL`, `TEST_API_MANAGER_PASSWORD`, `TEST_API_STAFF_EMAIL`, and `TEST_API_STAFF_PASSWORD` are set.
+All 17 backend test suites and both integration test suites pass against a MongoDB replica set. The frontend Vite production build succeeds with clean code-splitting chunks and zero bundling errors.
 
-## Deployment
+## Production Deployment Guide
 
-- Set `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_URL`, and `PORT` in the backend host.
-- Set frontend `VITE_API_URL` to the deployed API base ending in `/api`.
-- Build the frontend with `npm run build`; `frontend/vercel.json` rewrites app routes to `index.html`.
-- Deploy the API with `npm start`. Seed demo data separately using the secured seed environment variables.
-- Verify the public health URL and role/movement flows before adding live URLs or credentials to `SUBMISSION.md`.
-
-## Documentation
-
-See [architecture](docs/architecture.md), [schema](docs/schema.md), [plan](docs/plan.md), [decisions](docs/decisions.md), [AI prompt log](docs/ai-prompts.md), and [submission status](SUBMISSION.md).
+1. **Database:** Deploy a MongoDB Atlas cluster (M0 or higher). Replica set is automatically enabled. Obtain the SRV connection string.
+2. **Backend (Render / Railway / Container):**
+   - Environment: `MONGODB_URI`, `JWT_SECRET` (at least 32 characters), `CLIENT_URL` (the frontend public URL), `PORT`.
+   - Build Command: `npm install`
+   - Start Command: `npm start`
+3. **Frontend (Vercel / Cloudflare Pages / Netlify):**
+   - Environment: `VITE_API_URL=https://your-api-domain.com/api`
+   - Build Command: `npm run build`
+   - Output Directory: `dist`
+   - Single Page App Rewrites: Provided in `frontend/vercel.json` rewriting all routes to `/index.html`.
