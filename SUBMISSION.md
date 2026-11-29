@@ -1,71 +1,70 @@
-# Submission status
+# Submission
 
-Stockroom has been upgraded into a complete, publicly accessible web application with a professional SaaS public experience, safe initial Manager bootstrapping, a guided 5-step onboarding flow, and the full suite of authenticated inventory modules.
+## Links
 
-## User Experience Flow
+- **GitHub repository:**
+- **Live application:**
 
-```
-Visitor → Public Homepage (/) → Features (/features) & About (/about)
-        → Login (/login) & Signup (/signup)
-        → First-Time Manager Onboarding (/app/onboarding)
-        → Authenticated Application Workspace (/app/*)
-```
+## Notes for the reviewer
 
-## Implemented Deliverables
+The application is built around two roles: Inventory Manager and Warehouse Staff. Managers can manage inventory, locations, categories, reorder levels, and staff assignments. Staff can record stock movements only at their assigned locations.
 
-### 1. Public Experience
-- **Public Homepage (`/`):** SaaS landing page with responsive header navigation, hero section ("Take Control of Your Inventory."), live application dashboard preview, trust badges, the 9 implemented features, 3-step How It Works process, product benefits, CTA section, and public footer.
-- **Dedicated Features Page (`/features`):** Complete technical and functional breakdown of all 9 implemented modules.
-- **Dedicated About Page (`/about`):** Details the append-only ledger architecture, concurrency guards, role isolation, and light-theme design system.
-- **Login Page (`/login`):** Professional form with show/hide password toggle, email validation, password validation, loading state, safe API error messages, evaluator guide disclosure (no secrets hardcoded or exposed in frontend code), and links to sign up and home.
-- **Sign Up Page (`/signup`):** Safe initial Manager bootstrapping. Checks workspace initialization status:
-  - If fresh deployment: Allows the primary Manager to register (name, email, password min 12 chars).
-  - If already initialized: Gracefully blocks public registration, informs visitors, and directs staff to contact their manager.
+Stock quantities are calculated from the movement ledger rather than manually stored or updated. Transfers are handled as a single database transaction to keep both locations consistent.
 
-### 2. Guided Manager Onboarding (`/app/onboarding`)
-- **Step 1: Welcome:** Overview of the workspace setup.
-- **Step 2: Add Location:** Creates the first facility (`POST /api/locations`).
-- **Step 3: Create Categories:** Quick-add or custom category creation (`POST /api/categories`).
-- **Step 4: Initial Items & Opening Stock:** Creates the first catalog item (`POST /api/items`) and records opening stock strictly as an immutable receipt movement through the ledger (`POST /api/movements`), guaranteeing zero unbacked balances.
-- **Step 5: Setup Complete:** Summary of initialized workspace with one-click navigation to the dashboard.
-- Users can skip optional steps and complete them later.
+The project includes seeded demo data so the main features can be explored after login.
 
-### 3. Authenticated Workspace (`/app/*`)
-- `/app/dashboard`: KPI metrics, movement turnover chart, category mix donut, stock by location, low-stock warnings, recent ledger activity, quick actions.
-- `/app/inventory` & `/app/inventory/:id`: Location-aware catalog and permanent audit timelines.
-- `/app/categories`: Master category management (Manager only).
-- `/app/locations`: Physical site management and active/inactive status.
-- `/app/movements`: Ledger receipts, issues, atomic transfers, and adjustments.
-- `/app/alerts`: Low-stock alert monitoring with dismiss/re-arm logic.
-- `/app/import-export`: Bulk CSV item import with line error reports, and stock CSV export (Manager only).
-- `/app/staff`: Staff account creation and location scoping (Manager only).
-- `/app/settings`: Account overview and security guidelines.
+The application is not publicly deployed yet. The live application link will be added once deployment is complete.
 
-### 4. Backend & Security
-- Setup status endpoint (`GET /api/auth/setup-status`) returning initialization state.
-- Atomic registration endpoint (`POST /api/auth/register`) with transaction safety against concurrent initialization attempts. Subsequent attempts are rejected with 403 Forbidden.
-- Sliding-window rate limiter on `/api/auth/*` returning 429 Too Many Requests when limits are exceeded.
-- Server-side role checks and location assignments strictly enforced on all writes.
+## Demo credentials
 
-## Verification & Testing Summary
+| Role | Email | Password |
+|------|-------|----------|
+| Inventory Manager | | |
+| Warehouse Staff | | |
 
-1. **Backend Tests:**
-   - Command: `npm test`
-   - Result: 17 passed, 0 failed.
-   - Covers: Health check, database gating, rate limiter, initial manager registration, duplicate email rejection, second manager rejection, login auth, inactive accounts, schema constraints, CSV parsing/export sanitization, and role permissions.
+## Stack
 
-2. **Integration Tests:**
-   - Command: `npm run test:integration`
-   - Result: 2 integration suites passed against a MongoDB replica set (`mongodb://127.0.0.1:27017/inventory_stock_control?replicaSet=rs0`).
-   - Covers: Competing concurrent issues, atomic two-phase transfers, timeline events, CSV partial batch success, dashboard aggregations, alerts lifecycle, and staff location boundaries.
+| Layer | What you used | Why |
+|-------|---------------|-----|
+| Frontend | React, Vite, Tailwind CSS | To build a responsive and simple interface for inventory operations. |
+| Backend | Node.js, Express.js, Mongoose, JWT, bcrypt, Zod | To handle APIs, authentication, role permissions, validation, and business logic. |
+| Database | MongoDB | To store users, items, categories, locations, and stock movement records. Transactions are used for stock transfers. |
+| Hosting | Not deployed yet (Vercel for frontend and Render for backend planned) | To make the application accessible online using free hosting tiers. |
 
-3. **Frontend Production Build:**
-   - Command: `npm run build`
-   - Result: Vite 6 build succeeded in ~10s with zero errors. All route chunks cleanly code-split.
+## Goal checklist
 
-## Demo Accounts (Seeded)
+| # | Goal | Status | Notes |
+|---|------|--------|-------|
+| 1 | Accounts and roles | Done | Implemented manager and staff roles with server-side authorization. |
+| 2 | Items | Done | Managers can create, edit, archive, and restore items. Categories and reorder levels are also supported. |
+| 3 | Stock movements | Done | Supports receipts, issues, transfers, and adjustments with movement history. |
+| 4 | Stock ledger | Done | Stock is calculated from ledger entries. Transfers use database transactions, and adjustments require a reason. |
+| 5 | Location assignment | Done | Managers can assign staff to multiple locations. Staff permissions are checked on the server. |
+| 6 | Finding items | Done | Implemented server-side search, filters, sorting, and pagination. |
+| 7 | Bulk import and export | Done | Added CSV-related backend routes for item and stock operations and stock position export. |
+| 8 | Dashboard | Done | Includes inventory summary, low-stock information, movement statistics, and stock breakdowns. |
+| 9 | History you cannot rewrite | Done | Added item timelines for creation, field changes, and notes. |
+| 10 | Low-stock alerts | Done | Added low-stock alerts with dismissal and reappearance handling when stock crosses the reorder threshold again. |
 
-- **Manager:** `manager@stockroom.demo`
-- **Staff 1:** `staff.one@stockroom.demo`
-- **Staff 2:** `staff.two@stockroom.demo`
-- Passwords are configured via `SEED_MANAGER_PASSWORD` and `SEED_STAFF_PASSWORD` in `backend/.env`.
+## How much time did you actually spend?
+
+Approximately 12 hours across planning, implementation, debugging, and testing.
+
+## What would you do next, with another 12 hours?
+
+I would focus on improving the application through:
+
+1. Completing deployment and testing the complete application using the live URL.
+2. Performing more end-to-end testing for both manager and staff accounts.
+3. Improving CSV import feedback and testing invalid rows and larger files.
+4. Adding more validation and edge-case handling for stock movements and transfers.
+5. Improving dashboard visualizations and the overall user experience.
+6. Adding automated tests for important inventory workflows.
+
+## What are you least happy with in this codebase, and why?
+
+The main area I would like to improve is the overall test coverage and validation of edge cases.
+
+The core inventory workflows are implemented, but I would like to spend more time testing scenarios such as simultaneous stock updates, invalid CSV rows, and permission restrictions across different locations.
+
+I would also like to improve the separation of some backend responsibilities as the application grows, so that the code remains easier to maintain and extend.
