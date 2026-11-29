@@ -8,7 +8,7 @@
 - [x] Ledger-derived stock, no-negative-stock enforcement, immutable movement events, concurrent issue protection, atomic transfers, and concurrent transfer protection.
 - [x] Item creation, field-change/note timeline content and actor, and no timeline/movement update or delete API.
 - [x] Item CSV import partial success with valid, duplicate, missing-field, invalid-category, and malformed-number rows; row numbers and field-level reasons; malformed quote rejection.
-- [x] Dashboard totals, assigned-location staff low-stock totals, distributions, and current-week chart quantities using isolated MongoDB fixtures.
+- [x] Dashboard totals, assigned-location staff low-stock totals, distributions, 4/8/12-week chart quantities, recent low-stock items/movements/activity, selected-location scope, and unauthorized-location rejection using isolated MongoDB fixtures.
 - [x] Alert dismissal, reset above reorder level, and reappearance below the level.
 - [x] Manager stock CSV export and staff export limited to assigned locations.
 - [x] Frontend production build and backend/frontend dependency audits.
@@ -24,7 +24,7 @@
 ### Missing or outside current scope
 
 - [ ] No standalone Reports page or separate Transfers page; transfers are a stock-movement type.
-- [ ] Dashboard does not currently show recent movements, low-stock rows, or recent activity sections.
+- [x] Dashboard includes recent movements, low-stock rows, recent activity, KPI cards, category mix, location stock, filters, and movement shortcuts, sourced from the API.
 - [ ] No supplier, purchase-order, or barcode workflows; these remain stretch scope.
 - [ ] No public deployment or live URL.
 - [ ] The browser helper surfaced user input in Edge and stopped UI automation. Do not claim full browser QA until control is available and every route is visually inspected.
@@ -44,6 +44,8 @@
 - Local seed script and both seeded role logins: verified previously; development credentials remain in ignored `.env`.
 - `backend npm audit` and `frontend npm audit`: zero vulnerabilities.
 - `frontend npm run build`: passes. Dashboard route chunk is 399.86 kB uncompressed / 110.29 kB gzip; route-level lazy loading keeps it out of the initial chunk, so no chart replacement was justified.
+- After the Stockroom UI redesign, `frontend npm run build` passes; dashboard route chunk is 438.10 kB / 118.54 kB gzip and remains lazy-loaded.
+- After dashboard API changes, `backend npm run test:integration` passes both replica-set suites, including location filtering and access denial.
 - Browser: login screen loaded in Edge, but browser automation detected user input before the sign-in flow. No interactive screen, responsive, console, or network QA is claimed.
 
 ## Remaining work

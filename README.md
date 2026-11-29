@@ -9,9 +9,11 @@ A light-themed, multi-location inventory control application. Inventory quantiti
 - Ledger-backed receipts, issues, transfers, and reasoned adjustments; transfers are one MongoDB transaction.
 - Item movement history and permanent item timeline notes/field changes.
 - Low-stock alert dismissal/reset, dashboard metrics, CSV imports with row reports, and stock-by-location CSV export.
-- Responsive white/light React interface.
+- Live dashboard with period/location filters, movement trends, category mix, stock by location, low-stock alerts, recent ledger activity, and receive/issue/transfer shortcuts.
+- Inventory and item detail views with location-aware stock, plus movement forms with availability checks and a review step.
+- Responsive white/light React interface with compact data tables and consistent SaaS styling.
 
-Core database-backed workflows have been verified against a local MongoDB replica set. Public deployment and full browser visual QA remain open. See `docs/plan.md` for the checklist.
+Core database-backed workflows have been verified against a local MongoDB replica set. The redesigned frontend production build passes; rendered browser QA and public deployment remain open. See `docs/plan.md` for the checklist.
 
 ## Stack
 

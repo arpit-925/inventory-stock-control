@@ -164,6 +164,10 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   assert.equal(dashboard.data.metrics.movementsToday, 5);
   assert.equal(dashboard.data.metrics.distinctItemsMovedThisWeek, 2);
   assert.equal(staffDashboard.data.metrics.lowStock, 2, 'staff dashboard low-stock count uses assigned-location quantity');
+  assert.equal(dashboard.data.filters.weeks, 8);
+  assert.ok(dashboard.data.lowStockItems.some(({ _id }) => String(_id) === importedItemId));
+  assert.ok(dashboard.data.recentMovements.length >= 5);
+  assert.ok(dashboard.data.recentActivity.some(({ item: activityItem }) => String(activityItem._id) === itemId));
   assert.equal(dashboard.data.categoryStock.find(({ category }) => category === categoryB.name).onHand, 9);
   assert.equal(dashboard.data.locationStock.find(({ code }) => code === assignedLocation.code).onHand, 5);
   assert.equal(dashboard.data.locationStock.find(({ code }) => code === destinationLocation.code).onHand, 4);
@@ -172,6 +176,11 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   currentMonday.setUTCDate(currentMonday.getUTCDate() - ((currentMonday.getUTCDay() + 6) % 7));
   const currentWeek = dashboard.data.movementWeeks.find(({ week }) => week === currentMonday.toISOString().slice(0, 10));
   assert.deepEqual({ receipts: currentWeek.receipts, issues: currentWeek.issues }, { receipts: 11, issues: 2 });
+  const destinationDashboard = await request(`/dashboard?weeks=4&location=${destinationLocation._id}`, managerSession.token);
+  assert.equal(destinationDashboard.data.movementWeeks.length, 4);
+  assert.equal(destinationDashboard.data.locationStock.length, 1);
+  assert.equal(destinationDashboard.data.locationStock[0].code, destinationLocation.code);
+  assert.equal((await request(`/dashboard?location=${restrictedLocation._id}`, staffSession.token)).response.status, 403);
 
   const managerCsv = await request('/import-export/stock.csv', managerSession.token);
   assert.equal(managerCsv.response.status, 200);

@@ -13,7 +13,8 @@ This project is **not submission-ready yet**. Core backend flows and production 
 - Ledger-derived stock, issue concurrency, atomic and concurrent transfers, and negative-stock rejection.
 - Item creation/edit/archive/restore and immutable timeline creation, field changes, actor, and notes.
 - Item CSV partial success and location-scoped stock export.
-- Dashboard KPIs, category/location totals, movement chart, and staff-scoped low-stock count.
+- Dashboard KPIs, category/location totals, 4/8/12-week movement chart, low-stock rows, recent movements/activity, location filter, and staff scope.
+- Production frontend build after dashboard, inventory, detail, and movement workflow redesign.
 - Alert dismissal, reset above reorder level, and reappearance below the level.
 
 ## Demo accounts
@@ -31,7 +32,7 @@ The local seed accounts are `manager@stockroom.demo`, `staff.one@stockroom.demo`
 | 5 | Staff-location assignments | Verified flows | Server location enforcement and staff-scoped stock visibility pass integration tests; full assignment UI review remains. |
 | 6 | Server-side discovery | Partial | Search and pagination are exercised; category/location/low-stock filters and sorting need more coverage. |
 | 7 | CSV import/export | Partial | Item CSV partial success and stock export pass; receipt CSV and size boundaries remain open. |
-| 8 | Dashboard | Verified flows | KPI counts, category/location totals, eight-week buckets, and staff-scoped low-stock count pass fixture-backed tests. |
+| 8 | Dashboard | Verified API flows | KPI counts, category/location totals, selectable 4/8/12-week buckets, low-stock rows, recent movement/activity data, location filtering, and staff scope pass fixture-backed tests. Rendered UI still needs browser QA. |
 | 9 | Immutable item timeline | Verified flows | Creation, name/category/reorder changes, actor, notes, and absent edit/delete APIs are tested. |
 | 10 | Low-stock alerts | Verified flows | Dismissal, reset, reappearance, and staff location scope pass integration tests. |
 
@@ -41,7 +42,7 @@ The local seed accounts are `manager@stockroom.demo`, `staff.one@stockroom.demo`
 - `backend npm run test:integration`: 2 replica-set integration suites pass.
 - `backend npm run test:api`: seeded manager/staff API suite passes.
 - Backend and frontend `npm audit`: zero vulnerabilities.
-- `frontend npm run build`: succeeds with route-level code splitting.
+- `frontend npm run build`: succeeds with route-level code splitting; dashboard chunk is 438.10 kB uncompressed / 118.54 kB gzip.
 - Browser QA: login page loaded, but automation stopped after Edge reported user input. No complete screen, responsive, console, or network QA is claimed.
 
 ## Remaining work
