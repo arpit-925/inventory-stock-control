@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Activity,
   ArrowRight,
-  Boxes,
+  Box,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -177,9 +177,9 @@ export default function Onboarding() {
       <header className="onboarding-topbar">
         <div className="brand-lockup">
           <span className="brand-icon">
-            <Boxes size={20} />
+            <Box size={18} strokeWidth={2.2} />
           </span>
-          <span>Stockroom</span>
+          <span>stockroom</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <span style={{ fontSize: '12px', color: '#64748B' }}>

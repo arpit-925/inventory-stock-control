@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Boxes, Eye, EyeOff, Info, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box, Eye, EyeOff, Info, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { messageFrom } from '../api.js';
+import AuthPreviewPane from '../components/AuthPreviewPane.jsx';
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -50,106 +51,123 @@ export default function Login() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        {/* Back to Home link */}
-        <Link to="/" className="back-link" style={{ marginBottom: '20px' }}>
-          <ArrowLeft size={15} />
-          <span>Back to homepage</span>
-        </Link>
+    <div className="auth-split-layout">
+      {/* Left Form Pane */}
+      <div className="auth-left-pane">
+        <div className="auth-left-header">
+          <Link to="/" className="brand-lockup">
+            <span className="brand-icon">
+              <Box size={18} strokeWidth={2.2} />
+            </span>
+            <span>stockroom</span>
+          </Link>
 
-        {/* Brand Lockup */}
-        <div className="brand-lockup" style={{ marginBottom: '24px' }}>
-          <span className="brand-icon">
-            <Boxes size={22} />
-          </span>
-          <span>Stockroom</span>
+          <Link to="/" className="back-link" style={{ margin: 0 }}>
+            <ArrowLeft size={15} />
+            <span>Back to home</span>
+          </Link>
         </div>
 
-        <div className="auth-header">
-          <span className="eyebrow">INVENTORY WORKSPACE</span>
-          <h1>Welcome back</h1>
-          <p>Sign in with your work email to access your inventory workspace.</p>
-        </div>
-
-        {error && (
-          <div className="inline-error" style={{ marginBottom: '16px' }}>
-            <LockKeyhole size={15} />
-            <span>{error}</span>
+        <div className="auth-form-container">
+          <div className="auth-header">
+            <h1>Welcome back</h1>
+            <p>Log in to your Stockroom workspace.</p>
           </div>
-        )}
 
-        <form className="form-stack" onSubmit={submit}>
-          <label>
-            Email address
-            <input
-              type="email"
-              autoComplete="username"
-              required
-              disabled={busy}
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              placeholder="operator@company.com"
-            />
-          </label>
+          {error && (
+            <div className="inline-error" style={{ marginBottom: '16px' }}>
+              <LockKeyhole size={15} />
+              <span>{error}</span>
+            </div>
+          )}
 
-          <label>
-            Password
-            <div className="input-password-wrapper">
+          <form className="form-stack" onSubmit={submit}>
+            <label>
+              Work email
               <input
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
+                type="email"
+                autoComplete="username"
                 required
                 disabled={busy}
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="Enter your account password"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="you@company.com"
               />
-              <button
-                type="button"
-                className="password-toggle-btn"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
-              >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
+            </label>
+
+            <label>
+              Password
+              <div className="input-password-wrapper">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                  disabled={busy}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Enter your account password"
+                />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </label>
+
+            <button className="button primary full" type="submit" disabled={busy} style={{ marginTop: '4px' }}>
+              <span>{busy ? 'Signing in…' : 'Log in'}</span>
+              {!busy && <ArrowRight size={16} />}
+            </button>
+          </form>
+
+          <div className="auth-footer">
+            New to Stockroom? <Link to="/signup">Create workspace</Link>
+          </div>
+
+          {/* Evaluator demo credentials guide (not prefilled, no exposed secrets) */}
+          <details className="demo-disclosure-box">
+            <summary>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Info size={14} /> Evaluator Demo Guide
+              </span>
+            </summary>
+            <div className="demo-disclosure-content">
+              <p style={{ margin: 0 }}>
+                On seeded demo deployments, the pre-configured accounts are:
+              </p>
+              <div>
+                <strong>Manager:</strong> <code>manager@stockroom.demo</code>
+              </div>
+              <div>
+                <strong>Staff:</strong> <code>staff.one@stockroom.demo</code>
+              </div>
+              <p style={{ margin: '4px 0 0', fontSize: '10.5px', color: '#94A3B8' }}>
+                Passwords match the values defined in <code>backend/.env</code> (<code>SEED_MANAGER_PASSWORD</code> and <code>SEED_STAFF_PASSWORD</code>).
+              </p>
             </div>
-          </label>
-
-          <button className="button primary full" type="submit" disabled={busy}>
-            {busy ? 'Signing in…' : 'Sign in to workspace'}
-          </button>
-        </form>
-
-        <div className="auth-footer">
-          Don't have an account or need to initialize?{' '}
-          <Link to="/signup">Register workspace</Link>
+          </details>
         </div>
 
-        {/* Evaluator demo credentials guide (not prefilled, no exposed secrets) */}
-        <details className="demo-disclosure-box">
-          <summary>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Info size={13} /> Evaluator Demo Guide
-            </span>
-          </summary>
-          <div className="demo-disclosure-content">
-            <p style={{ margin: 0 }}>
-              On seeded demo deployments, the pre-configured accounts are:
-            </p>
-            <div>
-              <strong>Manager:</strong> <code>manager@stockroom.demo</code>
-            </div>
-            <div>
-              <strong>Staff:</strong> <code>staff.one@stockroom.demo</code>
-            </div>
-            <p style={{ margin: '4px 0 0', fontSize: '10px', color: '#94A3B8' }}>
-              Passwords match the values defined in <code>backend/.env</code> (<code>SEED_MANAGER_PASSWORD</code> and <code>SEED_STAFF_PASSWORD</code>).
-            </p>
+        <div className="auth-left-footer">
+          <span>© {new Date().getFullYear()} Stockroom</span>
+          <div className="auth-left-footer-links">
+            <Link to="/features">Features</Link>
+            <Link to="/about">About</Link>
           </div>
-        </details>
+        </div>
       </div>
+
+      {/* Right Marketing Pane */}
+      <AuthPreviewPane
+        eyebrow="YOUR NEXT CHAPTER, ORGANIZED"
+        title="Good to have you back."
+        subtitle="Your products. Your people. Your progress. Everything is right where you left it."
+      />
     </div>
   );
 }

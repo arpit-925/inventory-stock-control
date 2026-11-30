@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, messageFrom } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { EmptyState, Modal, PageHeader, useToast, Toast } from '../components.jsx';
@@ -10,16 +10,32 @@ const initialItem = { sku: '', name: '', description: '', unit: 'each', category
 export default function Inventory() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast, notify, clear } = useToast();
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [locations, setLocations] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
-  const [filters, setFilters] = useState({ q: '', category: '', location: '', lowStock: false, archived: 'false', sort: 'name', direction: 'asc' });
+  const [filters, setFilters] = useState(() => ({
+    q: searchParams.get('q') || '',
+    category: '',
+    location: '',
+    lowStock: false,
+    archived: 'false',
+    sort: 'name',
+    direction: 'asc',
+  }));
   const [form, setForm] = useState(initialItem);
   const [modal, setModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) {
+      setFilters((prev) => (prev.q === q ? prev : { ...prev, q }));
+    }
+  }, [searchParams]);
   const load = useCallback(async (page = 1) => {
     setLoading(true); setError('');
     try {

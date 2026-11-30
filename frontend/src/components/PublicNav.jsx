@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Boxes, LayoutDashboard, LogIn, Menu, UserPlus, X } from 'lucide-react';
+import { ArrowRight, Box, LayoutDashboard, Menu, X } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 
 export default function PublicNav() {
@@ -13,9 +13,9 @@ export default function PublicNav() {
         {/* Logo & Brand */}
         <Link to="/" className="public-logo" onClick={() => setMobileMenuOpen(false)}>
           <span className="public-logo-icon">
-            <Boxes size={22} />
+            <Box size={18} strokeWidth={2.2} />
           </span>
-          <span>Stockroom</span>
+          <span>stockroom</span>
         </Link>
 
         {/* Center Links */}
@@ -38,18 +38,17 @@ export default function PublicNav() {
         <div className="public-nav-right">
           {user ? (
             <Link to="/app/dashboard" className="btn-primary">
-              <LayoutDashboard size={16} />
+              <LayoutDashboard size={15} />
               <span>Go to Dashboard</span>
             </Link>
           ) : (
             <>
-              <Link to="/login" className="btn-secondary">
-                <LogIn size={15} />
-                <span>Sign In</span>
+              <Link to="/login" className="nav-login-link">
+                Log in
               </Link>
               <Link to="/signup" className="btn-primary">
-                <UserPlus size={15} />
-                <span>Get Started</span>
+                <span>Get started</span>
+                <ArrowRight size={15} />
               </Link>
             </>
           )}
@@ -114,16 +113,15 @@ export default function PublicNav() {
                 className="btn-secondary"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                <LogIn size={15} />
-                <span>Sign In</span>
+                <span>Log in</span>
               </Link>
               <Link
                 to="/signup"
                 className="btn-primary"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                <UserPlus size={15} />
-                <span>Get Started</span>
+                <span>Get started</span>
+                <ArrowRight size={15} />
               </Link>
             </>
           )}

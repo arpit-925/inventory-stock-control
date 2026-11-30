@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Boxes, ShieldCheck, Database, Layers } from 'lucide-react';
+import { Box } from 'lucide-react';
 
 export default function PublicFooter() {
   return (
@@ -9,24 +9,13 @@ export default function PublicFooter() {
         <div className="footer-brand">
           <Link to="/" className="public-logo">
             <span className="public-logo-icon">
-              <Boxes size={20} />
+              <Box size={18} strokeWidth={2.2} />
             </span>
-            <span>Stockroom</span>
+            <span>stockroom</span>
           </Link>
           <p>
-            Enterprise-grade multi-location inventory and stock control. Built with an append-only ledger, transactional guarantees, and strict role permissions.
+            Centralized multi-location inventory and stock control. Built with an append-only ledger, atomic transfers, and strict role permissions.
           </p>
-          <div style={{ display: 'flex', gap: '14px', color: '#64748B', fontSize: '11px', marginTop: '4px' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <ShieldCheck size={14} color="#2563EB" /> Zero Drift
-            </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <Database size={14} color="#0F766E" /> Replica Set
-            </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <Layers size={14} color="#7C3AED" /> Atomic Auditing
-            </span>
-          </div>
         </div>
 
         {/* Product links */}
@@ -41,19 +30,19 @@ export default function PublicFooter() {
           </ul>
         </div>
 
-        {/* Platform links */}
+        {/* Application links */}
         <div className="footer-col">
           <h4>Application</h4>
           <ul className="footer-links">
             <li><Link to="/login">Account Login</Link></li>
-            <li><Link to="/signup">Initial Workspace Setup</Link></li>
+            <li><Link to="/signup">Workspace Setup</Link></li>
             <li><Link to="/app/dashboard">Live Dashboard</Link></li>
             <li><Link to="/app/inventory">Stock Catalog</Link></li>
-            <li><Link to="/app/movements">Ledger Audit History</Link></li>
+            <li><Link to="/app/movements">Ledger History</Link></li>
           </ul>
         </div>
 
-        {/* Company & Architecture */}
+        {/* Architecture links */}
         <div className="footer-col">
           <h4>Architecture</h4>
           <ul className="footer-links">
@@ -70,7 +59,7 @@ export default function PublicFooter() {
           © {new Date().getFullYear()} Stockroom Inventory Systems. All rights reserved.
         </div>
         <div>
-          Light Theme B2B SaaS Architecture · Built for High-Precision Operations
+          Append-Only Ledger · Multi-Location Stock Control
         </div>
       </div>
     </footer>
