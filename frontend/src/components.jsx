@@ -13,10 +13,17 @@ export function EmptyState({ title = 'Nothing here yet', detail = 'Records will 
   return <div className="empty-state"><div className="empty-mark">—</div><strong>{title}</strong><span>{detail}</span></div>;
 }
 
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, subtitle, onClose, children, className = '' }) {
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <section className="modal" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="modal-heading"><h2>{title}</h2><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>{children}
+    <section className={`modal ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="modal-heading">
+        <div className="modal-heading-text">
+          <h2>{title}</h2>
+          {subtitle && <p className="modal-subtitle">{subtitle}</p>}
+        </div>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button>
+      </div>
+      {children}
     </section>
   </div>;
 }
