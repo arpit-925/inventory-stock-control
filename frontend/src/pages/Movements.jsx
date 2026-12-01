@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, Plus } from 'lucide-react';
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, LockKeyhole, Plus, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api, messageFrom } from '../api.js';
 import { useAuth } from '../auth.jsx';
@@ -22,6 +22,14 @@ export default function Movements() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [selectedMovement, setSelectedMovement] = useState(null);
+
+  useEffect(() => {
+    if (!selectedMovement) return undefined;
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setSelectedMovement(null); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [selectedMovement]);
 
   async function load() {
     setLoading(true);
@@ -96,17 +104,31 @@ export default function Movements() {
   const displayLocation = (row) => row.type === 'transfer'
     ? `${row.sourceLocation?.code || row.sourceLocation?.name} → ${row.destinationLocation?.code || row.destinationLocation?.name}`
     : row.location?.name;
+  const movementSign = (row) => row.type === 'issue' || (row.type === 'adjustment' && row.adjustmentDirection === 'decrease') ? '−' : '+';
+  const quantityLabel = (row) => `${row.quantity}${row.item?.unit ? ` ${row.item.unit}` : ''}`;
+  const timestamp = (value) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'long' });
 
   return <>
     <PageHeader title="Stock movements" description="A complete, append-only record of receipts, issues, transfers and adjustments." action={<button className="button primary" onClick={() => { setForm((current) => ({ ...current, type: 'receipt' })); setReviewing(false); setOpen(true); }}><Plus size={16} />Record movement</button>} />
     {error && <div className="banner error">{error}<button className="button secondary small" onClick={load}>Try again</button></div>}
     <div className="movement-summary-strip"><span><strong>{rows.length}</strong><small>Recent ledger entries</small></span><span>Stock changes are checked against the selected location before they are recorded.</span></div>
-    <div className="table-panel movement-ledger-panel">{rows.length ? <div className="table-scroll"><table className="movement-ledger-table"><thead><tr><th>Movement</th><th>Item</th><th>Quantity</th><th>Location</th><th>Recorded by</th><th>Date</th></tr></thead><tbody>{rows.map((row) => <tr key={row._id}>
+    <div className="ledger-immutability-note"><LockKeyhole size={15} /><span>Every stock movement is permanently recorded. Ledger entries cannot be modified or deleted.</span></div>
+    <div className="table-panel movement-ledger-panel">{rows.length ? <div className="table-scroll"><table className="movement-ledger-table"><thead><tr><th>Movement</th><th>Item</th><th>Quantity</th><th>Location</th><th>Recorded by</th><th>Date</th></tr></thead><tbody>{rows.map((row) => <tr key={row._id} className="movement-ledger-row" tabIndex={0} aria-label={`View ${row.type} movement for ${row.item?.name || 'item'}`} onClick={() => setSelectedMovement(row)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedMovement(row); } }}>
       <td><span className={`movement-type ${row.type}`}>{row.type === 'receipt' ? <ArrowDownRight size={14} /> : row.type === 'issue' ? <ArrowUpRight size={14} /> : <ArrowLeftRight size={14} />}{row.type}</span></td>
       <td><strong>{row.item?.name}</strong><small className="table-sub">{row.item?.sku}</small></td>
-      <td className="ledger-quantity">{row.type === 'issue' || (row.type === 'adjustment' && row.adjustmentDirection === 'decrease') ? '−' : '+'}{row.quantity} {row.item?.unit}</td>
+      <td className="ledger-quantity">{movementSign(row)}{quantityLabel(row)}</td>
       <td>{displayLocation(row)}</td><td>{row.recordedBy?.name}</td><td>{new Date(row.createdAt).toLocaleString()}</td>
     </tr>)}</tbody></table></div> : loading ? <div className="empty-loading">Loading stock movements…</div> : <EmptyState title="No stock movements yet" detail="Record a receipt to start building the stock ledger." />}</div>
+
+    {selectedMovement && <div className="movement-drawer-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setSelectedMovement(null)}><aside className="movement-drawer" role="dialog" aria-modal="true" aria-labelledby="movement-drawer-title">
+      <div className="movement-drawer-header"><div><span className="subtle-label">Read-only ledger entry</span><h2 id="movement-drawer-title">Movement details</h2></div><button className="icon-button" onClick={() => setSelectedMovement(null)} aria-label="Close movement details"><X size={18} /></button></div>
+      <div className="movement-drawer-body"><span className={`movement-type ${selectedMovement.type}`}>{selectedMovement.type === 'receipt' ? <ArrowDownRight size={14} /> : selectedMovement.type === 'issue' ? <ArrowUpRight size={14} /> : <ArrowLeftRight size={14} />}{selectedMovement.type}</span>
+        <section className="movement-detail-section"><h3>Record</h3><dl className="movement-detail-list"><div><dt>Movement ID</dt><dd className="movement-id">{selectedMovement._id}</dd></div><div><dt>Item</dt><dd>{selectedMovement.item?.name || 'Unavailable'}</dd></div><div><dt>SKU</dt><dd>{selectedMovement.item?.sku || 'Unavailable'}</dd></div><div><dt>Quantity</dt><dd>{selectedMovement.type === 'transfer' ? '' : movementSign(selectedMovement)}{quantityLabel(selectedMovement)}</dd></div><div><dt>Recorded by</dt><dd>{selectedMovement.recordedBy?.name || 'Unavailable'}</dd></div><div><dt>Recorded at</dt><dd>{timestamp(selectedMovement.createdAt)}<small>{new Date(selectedMovement.createdAt).toISOString()}</small></dd></div></dl></section>
+        {selectedMovement.type === 'transfer' ? <section className="movement-detail-section"><h3>Transfer route</h3><div className="movement-transfer-route"><div><small>Source location</small><strong>{selectedMovement.sourceLocation?.name || 'Unavailable'}</strong><span>{selectedMovement.sourceLocation?.code || ''} · {quantityLabel(selectedMovement)} deducted</span></div><ArrowLeftRight size={19} /><div><small>Destination location</small><strong>{selectedMovement.destinationLocation?.name || 'Unavailable'}</strong><span>{selectedMovement.destinationLocation?.code || ''} · {quantityLabel(selectedMovement)} received</span></div></div></section> : <section className="movement-detail-section"><h3>Location</h3><p className="movement-detail-value">{selectedMovement.location?.name || 'Unavailable'}{selectedMovement.location?.code ? ` · ${selectedMovement.location.code}` : ''}</p></section>}
+        {selectedMovement.type === 'adjustment' && <section className="movement-adjustment-reason"><h3>Adjustment reason</h3><p>{selectedMovement.reason?.trim() || 'Reason unavailable'}</p></section>}
+        {selectedMovement.reference && <section className="movement-detail-section"><h3>Reference</h3><p className="movement-detail-value">{selectedMovement.reference}</p></section>}{selectedMovement.note && <section className="movement-detail-section"><h3>Note</h3><p className="movement-detail-value">{selectedMovement.note}</p></section>}
+      </div><div className="movement-drawer-footer"><LockKeyhole size={14} /><span>This ledger entry is immutable.</span></div>
+    </aside></div>}
 
     {open && <Modal title={reviewing ? 'Review stock movement' : 'Record stock movement'} onClose={closeForm}><form className="form-stack movement-form" onSubmit={submit}>
       {!reviewing ? <>
