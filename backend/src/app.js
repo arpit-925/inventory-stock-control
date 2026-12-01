@@ -16,9 +16,25 @@ import { env } from './config/env.js';
 
 const app = express();
 
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    const normalized = origin.replace(/\/+$/, '');
+    if (env.clientUrls.includes(normalized)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: false,
+  optionsSuccessStatus: 204,
+};
+
 app.disable('x-powered-by');
-app.use(helmet());
-app.use(cors({ origin: env.clientUrl }));
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '5mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 

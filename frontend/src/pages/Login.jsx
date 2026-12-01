@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Box, Eye, EyeOff, Info, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
-import { messageFrom } from '../api.js';
+import { messageFrom, wakeServer } from '../api.js';
 import AuthPreviewPane from '../components/AuthPreviewPane.jsx';
 
 export default function Login() {
@@ -14,6 +14,20 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [slowNotice, setSlowNotice] = useState(false);
+
+  useEffect(() => {
+    wakeServer();
+  }, []);
+
+  useEffect(() => {
+    if (!busy) {
+      setSlowNotice(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setSlowNotice(true), 4000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
 
   // If already authenticated, redirect to destination or dashboard
   if (user) {
@@ -21,7 +35,8 @@ export default function Login() {
   }
 
   function validate() {
-    if (!form.email || !form.email.includes('@')) {
+    const email = form.email.trim();
+    if (!email || !email.includes('@')) {
       setError('Please enter a valid email address.');
       return false;
     }
@@ -34,13 +49,14 @@ export default function Login() {
 
   async function submit(event) {
     event.preventDefault();
+    if (busy) return;
     setError('');
 
     if (!validate()) return;
 
     setBusy(true);
     try {
-      await login(form);
+      await login({ email: form.email.trim(), password: form.password });
       const destination = location.state?.from?.pathname || '/app/dashboard';
       navigate(destination, { replace: true });
     } catch (problem) {
@@ -123,6 +139,11 @@ export default function Login() {
               <span>{busy ? 'Signing in…' : 'Log in'}</span>
               {!busy && <ArrowRight size={16} />}
             </button>
+            {busy && slowNotice && (
+              <p className="field-hint" style={{ margin: '2px 0 0', textAlign: 'center' }} role="status">
+                Connecting to server (this may take a few seconds if waking from sleep)…
+              </p>
+            )}
           </form>
 
           <div className="auth-footer">

@@ -1,21 +1,21 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { api } from './api.js';
+import { api, clearStoredToken, getStoredToken, setStoredToken } from './api.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => !getStoredToken());
 
   useEffect(() => {
     const unauthorized = () => {
-      sessionStorage.removeItem('stockroom-token');
+      clearStoredToken();
       setUser(null);
     };
     window.addEventListener('stockroom:unauthorized', unauthorized);
 
-    const token = sessionStorage.getItem('stockroom-token');
+    const token = getStoredToken();
     if (!token) {
       setReady(true);
       return () => window.removeEventListener('stockroom:unauthorized', unauthorized);
@@ -24,7 +24,7 @@ export function AuthProvider({ children }) {
     api.get('/auth/me')
       .then(({ data }) => setUser(data))
       .catch(() => {
-        sessionStorage.removeItem('stockroom-token');
+        clearStoredToken();
         setUser(null);
       })
       .finally(() => setReady(true));
@@ -37,18 +37,18 @@ export function AuthProvider({ children }) {
     ready,
     async login(credentials) {
       const { data } = await api.post('/auth/login', credentials);
-      sessionStorage.setItem('stockroom-token', data.token);
+      setStoredToken(data.token);
       setUser(data.user);
       return data;
     },
     async register(credentials) {
       const { data } = await api.post('/auth/register', credentials);
-      sessionStorage.setItem('stockroom-token', data.token);
+      setStoredToken(data.token);
       setUser(data.user);
       return data;
     },
     logout() {
-      sessionStorage.removeItem('stockroom-token');
+      clearStoredToken();
       setUser(null);
     },
   }), [user, ready]);

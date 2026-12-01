@@ -1408,4 +1408,19 @@
   .step-label {
     display: none;
   }
+  .auth-split-layout {
+    min-height: 100dvh;
+  }
+  .auth-left-pane {
+    padding: 20px 16px;
+  }
+  .auth-form-container {
+    margin: 20px auto;
+  }
+  .auth-form-container input {
+    font-size: 16px;
+  }
+  .auth-header h1 {
+    font-size: 24px;
+  }
 }

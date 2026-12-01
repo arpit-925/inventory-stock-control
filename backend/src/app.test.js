@@ -27,3 +27,31 @@ test('database-dependent APIs are gated while the database is disconnected', asy
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { message: 'Database is not ready' });
 });
+
+test('CORS preflight allows configured origin and rejects unknown origin', async (t) => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const allowed = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'http://localhost:5173',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type,authorization',
+    },
+  });
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+
+  const disallowed = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://untrusted.example.com',
+      'Access-Control-Request-Method': 'POST',
+    },
+  });
+  assert.equal(disallowed.status, 204);
+  assert.equal(disallowed.headers.get('access-control-allow-origin'), null);
+});
