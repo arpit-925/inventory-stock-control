@@ -54,3 +54,23 @@ test('CORS preflight allows configured origin and rejects unknown origin', async
   });
   assert.equal(disallowed.headers.get('access-control-allow-origin'), null);
 });
+
+test('production item edit preflight allows PATCH and auth headers', async (t) => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => server.close());
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/items/0123456789abcdef01234567`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://inventory-stock-control-nine.vercel.app',
+      'Access-Control-Request-Method': 'PATCH',
+      'Access-Control-Request-Headers': 'authorization,content-type',
+    },
+  });
+
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('access-control-allow-origin'), 'https://inventory-stock-control-nine.vercel.app');
+  assert.match(response.headers.get('access-control-allow-methods') || '', /PATCH/);
+  assert.match(response.headers.get('access-control-allow-headers') || '', /authorization/i);
+});

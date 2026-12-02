@@ -2,13 +2,15 @@ import 'dotenv/config';
 
 function parseClientUrls(raw) {
   const defaultUrls = process.env.NODE_ENV === 'production'
-    ? 'https://inventory-stock-control-nine.vercel.app'
-    : 'http://localhost:5173';
-  const value = raw || defaultUrls;
-  return value
-    .split(',')
+    ? ['https://inventory-stock-control-nine.vercel.app']
+    : ['http://localhost:5173'];
+  const configuredUrls = (raw || '').split(',');
+  // Keep the known production frontend allowed even if Render still has a stale
+  // CLIENT_URL value. The allowlist remains exact-origin and configurable.
+  const value = [...defaultUrls, 'https://inventory-stock-control-nine.vercel.app', ...configuredUrls];
+  return [...new Set(value
     .map((entry) => entry.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+    .filter(Boolean))];
 }
 
 const clientUrls = parseClientUrls(process.env.CLIENT_URL);
