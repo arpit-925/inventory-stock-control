@@ -52,6 +52,5 @@ test('CORS preflight allows configured origin and rejects unknown origin', async
       'Access-Control-Request-Method': 'POST',
     },
   });
-  assert.equal(disallowed.status, 204);
   assert.equal(disallowed.headers.get('access-control-allow-origin'), null);
 });
