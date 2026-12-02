@@ -16,7 +16,7 @@ const baseUri = process.env.TEST_MONGODB_URI;
 
 test('workflow integration covers timeline, CSV, dashboard, permissions, and edge cases', { skip: !baseUri }, async (t) => {
   const databaseUri = new URL(baseUri);
-  databaseUri.pathname = `/stockroom_workflow_${randomUUID().replaceAll('-', '')}`;
+  databaseUri.pathname = `/wf_${randomUUID().replaceAll('-', '')}`;
   assert.equal(await connectDatabase(databaseUri.toString()), true, 'test replica set must be reachable');
   await Promise.all(models.map((model) => model.createIndexes()));
 
@@ -61,11 +61,21 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   const managerSession = await login(manager.email, managerPassword);
   const staffSession = await login(staff.email, staffPassword);
 
-  const createItem = await request('/items', managerSession.token, { method: 'POST', body: {
-    sku: `WF-${randomUUID().slice(0, 8)}`, name: 'Ledger Widget', description: 'Integration fixture', unit: 'each', category: String(categoryA._id), reorderLevel: 6,
-  } });
+  const initialSku = `WF-${randomUUID().slice(0, 8)}`;
+  const createPayload = {
+    sku: initialSku, name: 'Ledger Widget', description: 'Integration fixture', unit: 'each', category: String(categoryA._id), reorderLevel: 6,
+  };
+  const createItem = await request('/items', managerSession.token, { method: 'POST', body: createPayload });
   assert.equal(createItem.response.status, 201);
+  assert.equal(createItem.data.sku, initialSku);
+  assert.equal(createItem.data.description, 'Integration fixture');
   const itemId = createItem.data._id;
+  assert.equal((await request('/items', staffSession.token, { method: 'POST', body: createPayload })).response.status, 403);
+  assert.equal((await request(`/items/${itemId}`, staffSession.token, { method: 'PATCH', body: { name: 'Staff edit denied' } })).response.status, 403);
+  assert.equal((await request('/items', managerSession.token, { method: 'POST', body: createPayload })).response.status, 409);
+  assert.equal((await request('/items', managerSession.token, { method: 'POST', body: { ...createPayload, sku: `WF-${randomUUID().slice(0, 8)}`, category: '0123456789abcdef01234567' } })).response.status, 400);
+  assert.equal((await request('/items', managerSession.token, { method: 'POST', body: { ...createPayload, sku: `WF-${randomUUID().slice(0, 8)}`, reorderLevel: -1 } })).response.status, 400);
+  assert.equal((await request('/items/not-an-object-id', managerSession.token, { method: 'PATCH', body: { name: 'Invalid id' } })).response.status, 400);
   let detail = await request(`/items/${itemId}`, managerSession.token);
   assert.equal(detail.response.status, 200);
   assert.equal(detail.data.timeline.length, 1);
@@ -73,14 +83,24 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   assert.equal(detail.data.timeline[0].performedBy.name, manager.name);
 
   const rename = 'Renamed Ledger Widget';
+  const updatedSku = `WF-${randomUUID().slice(0, 8)}`;
   const update = await request(`/items/${itemId}`, managerSession.token, { method: 'PATCH', body: {
-    name: rename, category: String(categoryB._id), reorderLevel: 7,
+    sku: updatedSku, name: rename, description: '', unit: 'box', category: String(categoryB._id), reorderLevel: 7,
   } });
   assert.equal(update.response.status, 200);
   assert.equal(update.data.reorderLevel, 7);
+  assert.equal(update.data.sku, updatedSku);
+  assert.equal(update.data.description, '');
+  assert.equal(update.data.unit, 'box');
   const note = await request(`/items/${itemId}/notes`, staffSession.token, { method: 'POST', body: { note: 'Count checked by staff.' } });
   assert.equal(note.response.status, 201);
   detail = await request(`/items/${itemId}`, managerSession.token);
+  assert.equal(detail.data.item.sku, updatedSku);
+  assert.equal(detail.data.item.name, rename);
+  assert.equal(detail.data.item.description, '');
+  assert.equal(detail.data.item.unit, 'box');
+  assert.equal(String(detail.data.item.category._id), String(categoryB._id));
+  assert.equal(detail.data.item.reorderLevel, 7);
   const nameEvent = detail.data.timeline.find((event) => event.field === 'name');
   const categoryEvent = detail.data.timeline.find((event) => event.field === 'category');
   const reorderEvent = detail.data.timeline.find((event) => event.field === 'reorderLevel');
@@ -142,10 +162,10 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   const staffAlerts = await request('/alerts', staffSession.token);
   assert.equal(managerAlerts.response.status, 200);
   assert.equal(managerAlerts.data.length, 1);
-  assert.equal(staffAlerts.data.length, 2, 'staff alert totals use only assigned-location stock');
-  assert.ok(staffAlerts.data.some(({ _id }) => String(_id) === itemId));
+  assert.equal(staffAlerts.data.length, 1, 'staff alert totals use total stock across all locations');
   assert.equal((await request('/alerts/count', managerSession.token)).data.count, 1);
-  assert.equal((await request('/alerts/count', staffSession.token)).data.count, 2);
+  assert.equal((await request('/alerts/count', staffSession.token)).data.count, 1);
+  assert.equal((await request(`/alerts/${importedItemId}/dismiss`, staffSession.token, { method: 'POST', body: {} })).response.status, 403);
 
   const dismiss = await request(`/alerts/${importedItemId}/dismiss`, managerSession.token, { method: 'POST', body: {} });
   assert.equal(dismiss.response.status, 200);
@@ -163,7 +183,7 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   assert.equal(dashboard.data.metrics.lowStock, 1);
   assert.equal(dashboard.data.metrics.movementsToday, 5);
   assert.equal(dashboard.data.metrics.distinctItemsMovedThisWeek, 2);
-  assert.equal(staffDashboard.data.metrics.lowStock, 2, 'staff dashboard low-stock count uses assigned-location quantity');
+  assert.equal(staffDashboard.data.metrics.lowStock, 1, 'staff dashboard low-stock count uses total stock across all locations');
   assert.equal(dashboard.data.filters.weeks, 8);
   assert.ok(dashboard.data.lowStockItems.some(({ _id }) => String(_id) === importedItemId));
   assert.ok(dashboard.data.recentMovements.length >= 5);
@@ -202,4 +222,41 @@ test('workflow integration covers timeline, CSV, dashboard, permissions, and edg
   const archivedMovement = await request('/movements', managerSession.token, { method: 'POST', body: { type: 'receipt', item: itemId, location: String(assignedLocation._id), quantity: 1 } });
   assert.equal(archivedMovement.response.status, 409);
   assert.equal((await request(`/items/${itemId}/restore`, managerSession.token, { method: 'POST', body: {} })).response.status, 200);
+
+  // Fix 2 regression: location filter excludes items with 0 stock at that location
+  assert.equal((await request('/movements', managerSession.token, { method: 'POST', body: { type: 'issue', item: itemId, location: String(destinationLocation._id), quantity: 4 } })).response.status, 201);
+  const atDest = await request(`/items?location=${destinationLocation._id}`, managerSession.token);
+  assert.equal(atDest.data.data.some(({ _id }) => String(_id) === itemId), false);
+  const atAssigned = await request(`/items?location=${assignedLocation._id}`, managerSession.token);
+  assert.equal(atAssigned.data.data.some(({ _id }) => String(_id) === itemId), true);
+
+  // Fix 3 regression: CSV header validation, empty/header-only, case-insensitive category, and receipt partial import
+  assert.equal((await request('/import-export/items', managerSession.token, { method: 'POST', body: { csv: '  ' } })).response.status, 400);
+  assert.equal((await request('/import-export/items', managerSession.token, { method: 'POST', body: { csv: 'sku,name,unit,category,reorderLevel\n' } })).response.status, 400);
+  const missingHeadersRes = await request('/import-export/receipts', managerSession.token, { method: 'POST', body: { csv: 'sku,quantity\nA-1,5' } });
+  assert.equal(missingHeadersRes.response.status, 400);
+  assert.deepEqual(missingHeadersRes.data.missingHeaders, ['locationcode']);
+
+  const caseCatSku = `WF-CASE-${randomUUID().slice(0, 6)}`;
+  const caseCatImport = await request('/import-export/items', managerSession.token, {
+    method: 'POST',
+    body: { csv: `sku,name,unit,category,reorder_level\n${caseCatSku},Case Cat Item,each,${categoryB.name.toLowerCase()},2` },
+  });
+  assert.equal(caseCatImport.response.status, 200);
+  assert.equal(caseCatImport.data.imported, 1);
+
+  const receiptCsv = await request('/import-export/receipts', managerSession.token, {
+    method: 'POST',
+    body: { csv: `sku,locationCode,quantity\n${caseCatSku},${assignedLocation.code},3\nNO-SUCH-SKU,${assignedLocation.code},2` },
+  });
+  assert.equal(receiptCsv.response.status, 200);
+  assert.deepEqual([receiptCsv.data.total, receiptCsv.data.imported, receiptCsv.data.failed], [2, 1, 1]);
+
+  // Fix 4 regression: raising reorderLevel above current stock re-arms a dismissed alert
+  const caseItem = (await request(`/items?q=${encodeURIComponent(caseCatSku)}`, managerSession.token)).data.data[0];
+  assert.equal((await request(`/items/${caseItem._id}`, managerSession.token, { method: 'PATCH', body: { reorderLevel: 5 } })).response.status, 200);
+  assert.equal((await request(`/alerts/${caseItem._id}/dismiss`, managerSession.token, { method: 'POST', body: {} })).response.status, 200);
+  assert.equal((await request('/alerts', managerSession.token)).data.find(({ _id }) => String(_id) === String(caseItem._id))?.isDismissed, true);
+  assert.equal((await request(`/items/${caseItem._id}`, managerSession.token, { method: 'PATCH', body: { reorderLevel: 10 } })).response.status, 200);
+  assert.equal((await request('/alerts', managerSession.token)).data.find(({ _id }) => String(_id) === String(caseItem._id))?.isDismissed, false);
 });

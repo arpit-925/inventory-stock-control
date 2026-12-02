@@ -45,8 +45,9 @@ router.get('/', requireAuth, async (req, res) => {
   const chartStart = new Date(monday);
   chartStart.setUTCDate(chartStart.getUTCDate() - (weeks - 1) * 7);
 
+  const lowStockScopeStages = requestedLocation ? stockScopeStages : [];
   const lowStockPipeline = [
-    { $match: { isArchived: false } }, ledgerStockLookup, ledgerStockFields(), ...stockScopeStages,
+    { $match: { isArchived: false } }, ledgerStockLookup, ledgerStockFields(), ...lowStockScopeStages,
     { $match: { $expr: { $lte: ['$onHand', '$reorderLevel'] } } },
   ];
   const [activeItems, lowStock, movementsToday, distinctItemsMoved, categoryStock, locationStock, movementWeeks, recentMovements, lowStockItems] = await Promise.all([

@@ -10,7 +10,7 @@ const baseUri = process.env.TEST_MONGODB_URI;
 
 test('ledger transactions prevent negative stock and preserve atomic transfers', { skip: !baseUri }, async (t) => {
   const uri = new URL(baseUri);
-  uri.pathname = `/stockroom_integration_${randomUUID().replaceAll('-', '')}`;
+  uri.pathname = `/it_${randomUUID().replaceAll('-', '')}`;
   await mongoose.connect(uri.toString(), { serverSelectionTimeoutMS: 5000 });
   t.after(async () => {
     await mongoose.connection.dropDatabase();

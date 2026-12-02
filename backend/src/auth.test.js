@@ -11,7 +11,9 @@ const [{ default: app }, { connectDatabase }] = await Promise.all([
   import('./app.js'), import('./config/db.js'),
 ]);
 
-const baseUri = process.env.TEST_MONGODB_URI || process.env.MONGODB_URI;
+// Database-backed tests require an explicitly isolated test database. Never
+// run auth fixtures against the application's normal MONGODB_URI by default.
+const baseUri = process.env.TEST_MONGODB_URI;
 
 test('rate limiter blocks requests when threshold is exceeded with test header', () => {
   clearRateLimitsForTesting();
@@ -50,7 +52,7 @@ test('rate limiter blocks requests when threshold is exceeded with test header',
 
 test('initial manager registration, duplicate protection, and setup-status workflow', { skip: !baseUri }, async (t) => {
   const testDbUri = new URL(baseUri);
-  testDbUri.pathname = `/stockroom_auth_test_${randomUUID().replaceAll('-', '')}`;
+  testDbUri.pathname = `/auth_${randomUUID().replaceAll('-', '')}`;
   assert.equal(await connectDatabase(testDbUri.toString()), true, 'test db must be reachable');
   await Promise.all(models.map((model) => model.createIndexes()));
 

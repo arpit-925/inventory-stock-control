@@ -34,7 +34,7 @@ test('CORS preflight allows configured origin and rejects unknown origin', async
   t.after(() => server.close());
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  const allowed = await fetch(`${baseUrl}/api/auth/login`, {
+  const allowedLocal = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'OPTIONS',
     headers: {
       Origin: 'http://localhost:5173',
@@ -42,8 +42,19 @@ test('CORS preflight allows configured origin and rejects unknown origin', async
       'Access-Control-Request-Headers': 'content-type,authorization',
     },
   });
-  assert.equal(allowed.status, 204);
-  assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+  assert.equal(allowedLocal.status, 204);
+  assert.equal(allowedLocal.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+
+  const allowedProd = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: 'https://inventory-stock-control-nine.vercel.app',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type,authorization',
+    },
+  });
+  assert.equal(allowedProd.status, 204);
+  assert.equal(allowedProd.headers.get('access-control-allow-origin'), 'https://inventory-stock-control-nine.vercel.app');
 
   const disallowed = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'OPTIONS',

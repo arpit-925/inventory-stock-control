@@ -57,12 +57,18 @@ export async function lockInventoryItem(itemId, session) {
   await InventoryGuard.updateOne({ item: itemId }, { $inc: { version: 1 } }, { session });
 }
 
-async function updateAlertCycle(item, session) {
+export async function updateAlertCycle(item, session, { forceReopen = false } = {}) {
   const onHand = await getItemTotalQuantity(item._id, session);
   if (onHand > item.reorderLevel) {
     await AlertState.updateOne(
       { item: item._id },
       { $set: { isDismissed: false, dismissedBy: null, dismissedAt: null, lastAboveReorderAt: new Date() }, $setOnInsert: { item: item._id } },
+      { upsert: true, session },
+    );
+  } else if (forceReopen) {
+    await AlertState.updateOne(
+      { item: item._id },
+      { $set: { isDismissed: false, dismissedBy: null, dismissedAt: null }, $setOnInsert: { item: item._id } },
       { upsert: true, session },
     );
   } else {

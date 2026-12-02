@@ -78,6 +78,7 @@ app.use((error, _req, res, _next) => {
   const status = error.status || 500;
   res.status(status).json({
     message: status === 500 ? 'An unexpected server error occurred' : error.message,
+    ...(error.missingHeaders ? { missingHeaders: error.missingHeaders } : {}),
   });
 });
 

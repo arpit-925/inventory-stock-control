@@ -15,13 +15,30 @@ export default function ItemDetail() {
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [editOpen, setEditOpen] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const [categories, setCategories] = useState([]);
   const [editForm, setEditForm] = useState(null);
   async function load() { try { const result = await api.get(`/items/${id}`); setData(result.data); } catch (problem) { setError(messageFrom(problem)); } }
   useEffect(() => { load(); }, [id]);
   async function addNote(event) { event.preventDefault(); try { await api.post(`/items/${id}/notes`, { note }); setNote(''); notify('Note added to item history'); load(); } catch (problem) { notify(messageFrom(problem), 'error'); } }
-  async function editItem(event) { event.preventDefault(); try { await api.patch(`/items/${id}`, { ...editForm, reorderLevel: Number(editForm.reorderLevel) }); setEditOpen(false); notify('Item details updated'); load(); } catch (problem) { notify(messageFrom(problem), 'error'); } }
-  async function openEdit() { try { const { data } = await api.get('/categories'); setCategories(data); setEditForm({ sku: item.sku, name: item.name, description: item.description || '', unit: item.unit, category: item.category?._id || '', reorderLevel: item.reorderLevel }); setEditOpen(true); } catch (problem) { notify(messageFrom(problem), 'error'); } }
+  async function editItem(event) {
+    event.preventDefault();
+    if (editSaving) return;
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await api.patch(`/items/${id}`, { ...editForm, reorderLevel: Number(editForm.reorderLevel) });
+      setEditOpen(false);
+      notify('Item details updated');
+      await load();
+    } catch (problem) {
+      setEditError(messageFrom(problem));
+    } finally {
+      setEditSaving(false);
+    }
+  }
+  async function openEdit() { try { const { data } = await api.get('/categories'); setCategories(data); setEditForm({ sku: item.sku, name: item.name, description: item.description || '', unit: item.unit, category: item.category?._id || '', reorderLevel: item.reorderLevel }); setEditError(''); setEditOpen(true); } catch (problem) { notify(messageFrom(problem), 'error'); } }
   if (!data) return <div className="loading-screen">{error || 'Loading item…'}</div>;
   const { item, movements, timeline, stockByLocation } = data;
   const totalOnHand = stockByLocation.reduce((sum, entry) => sum + entry.quantity, 0);
@@ -36,6 +53,6 @@ export default function ItemDetail() {
     </div>
     <Panel title="Movement history" action={<span className="subtle-label">{movements.length} records · oldest first</span>}>{movements.length ? <div className="table-scroll"><table><thead><tr><th>TYPE</th><th>QUANTITY</th><th>LOCATION</th><th>RECORDED BY</th><th>DATE</th></tr></thead><tbody>{movements.map((movement) => <tr key={movement._id}><td><span className={`movement-type ${movement.type}`}>{movement.type === 'receipt' ? <ArrowDownRight size={14} /> : movement.type === 'issue' ? <ArrowUpRight size={14} /> : <ArrowLeftRight size={14} />}{movement.type}</span></td><td>{movement.type === 'issue' || (movement.type === 'adjustment' && movement.adjustmentDirection === 'decrease') ? '−' : '+'}{movement.quantity} {item.unit}</td><td>{movement.type === 'transfer' ? `${movement.sourceLocation?.code} → ${movement.destinationLocation?.code}` : movement.location?.name}</td><td>{movement.recordedBy?.name}</td><td>{new Date(movement.createdAt).toLocaleString()}</td></tr>)}</tbody></table></div> : <EmptyState title="No movements yet" detail="Stock history appears after your first movement." />}</Panel>
     <Toast toast={toast} onClose={clear} />
-    {editOpen && editForm && <Modal title="Edit inventory item" onClose={() => setEditOpen(false)}><form className="form-stack" onSubmit={editItem}><div className="form-grid"><label>SKU<input required value={editForm.sku} onChange={(e) => setEditForm({ ...editForm, sku: e.target.value })} /></label><label>Item name<input required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></label><label>Unit<input required value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })} /></label><label>Category<select required value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}>{categories.map((category) => <option key={category._id} value={category._id}>{category.name}</option>)}</select></label><label>Reorder level<input type="number" min="0" required value={editForm.reorderLevel} onChange={(e) => setEditForm({ ...editForm, reorderLevel: e.target.value })} /></label><label className="wide">Description<textarea rows="3" value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} /></label></div><div className="modal-actions"><button type="button" className="button secondary" onClick={() => setEditOpen(false)}>Cancel</button><button className="button primary">Save changes</button></div></form></Modal>}
+    {editOpen && editForm && <Modal title="Edit inventory item" onClose={() => { if (!editSaving) setEditOpen(false); }}><form className="form-stack" onSubmit={editItem}><div className="form-grid"><label>SKU<input required value={editForm.sku} onChange={(e) => setEditForm({ ...editForm, sku: e.target.value })} /></label><label>Item name<input required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} /></label><label>Unit<input required value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })} /></label><label>Category<select required value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}>{categories.map((category) => <option key={category._id} value={category._id}>{category.name}</option>)}</select></label><label>Reorder level<input type="number" min="0" required value={editForm.reorderLevel} onChange={(e) => setEditForm({ ...editForm, reorderLevel: e.target.value })} /></label><label className="wide">Description<textarea rows="3" value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} /></label></div>{editError && <div className="banner error" role="alert">{editError}</div>}<div className="modal-actions"><button type="button" className="button secondary" disabled={editSaving} onClick={() => setEditOpen(false)}>Cancel</button><button className="button primary" disabled={editSaving}>{editSaving ? 'Saving…' : 'Save changes'}</button></div></form></Modal>}
   </>;
 }

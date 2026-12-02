@@ -2,22 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import Item from '../models/Item.js';
 import AlertState from '../models/AlertState.js';
-import StaffLocationAssignment from '../models/StaffLocationAssignment.js';
 import mongoose from 'mongoose';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ledgerStockLookup, ledgerStockFields, getItemTotalQuantity, ensureInventoryGuard, lockInventoryItem } from '../services/inventory.js';
 
 const router = Router();
 
-router.get('/', requireAuth, async (req, res) => {
-  const locationIds = req.user.role === 'staff'
-    ? await StaffLocationAssignment.find({ staff: req.user._id }).distinct('location')
-    : null;
+router.get('/', requireAuth, async (_req, res) => {
   const rows = await Item.aggregate([
     { $match: { isArchived: false } }, ledgerStockLookup, ledgerStockFields(),
-    ...(locationIds ? [{ $set: {
-      stockByLocation: { $filter: { input: '$stockByLocation', as: 'entry', cond: { $in: ['$$entry.location', locationIds] } } },
-    } }, { $set: { onHand: { $sum: '$stockByLocation.quantity' } } }] : []),
     { $match: { $expr: { $lte: ['$onHand', '$reorderLevel'] } } },
     { $lookup: { from: 'categories', localField: 'category', foreignField: '_id', as: 'category' } },
     { $unwind: { path: '$category', preserveNullAndEmptyArrays: true } },
@@ -52,15 +45,9 @@ router.post('/:itemId/dismiss', requireAuth, requireRole('manager'), async (req,
   return res.json(state);
 });
 
-router.get('/count', requireAuth, async (req, res) => {
-  const locationIds = req.user.role === 'staff'
-    ? await StaffLocationAssignment.find({ staff: req.user._id }).distinct('location')
-    : null;
+router.get('/count', requireAuth, async (_req, res) => {
   const items = await Item.aggregate([
     { $match: { isArchived: false } }, ledgerStockLookup, ledgerStockFields(),
-    ...(locationIds ? [{ $set: {
-      stockByLocation: { $filter: { input: '$stockByLocation', as: 'entry', cond: { $in: ['$$entry.location', locationIds] } } },
-    } }, { $set: { onHand: { $sum: '$stockByLocation.quantity' } } }] : []),
     { $match: { $expr: { $lte: ['$onHand', '$reorderLevel'] } } },
   ]);
   const states = await AlertState.find({ item: { $in: items.map(({ _id }) => _id) }, isDismissed: true }).distinct('item');

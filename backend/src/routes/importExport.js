@@ -8,9 +8,12 @@ import ItemTimeline from '../models/ItemTimeline.js';
 import StaffLocationAssignment from '../models/StaffLocationAssignment.js';
 import { requireAuth, requireRole, canAccessLocation } from '../middleware/auth.js';
 import { recordMovement, ledgerStockLookup, ledgerStockFields } from '../services/inventory.js';
-import { csvDocument, parseCsv } from '../utils/csv.js';
+import { csvDocument, parseCsvWithHeaders } from '../utils/csv.js';
 
 const router = Router();
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ITEM_REQUIRED_HEADERS = ['sku', 'name', 'unit', 'category', 'reorderlevel'];
+const RECEIPT_REQUIRED_HEADERS = ['sku', 'locationcode', 'quantity'];
 
 function rowError(error) {
   if (error.code === 11000) return 'SKU already exists';
@@ -21,7 +24,7 @@ function rowError(error) {
 }
 
 router.post('/items', requireAuth, requireRole('manager'), async (req, res) => {
-  const rows = parseCsv(z.object({ csv: z.string().max(5_000_000) }).parse(req.body).csv);
+  const rows = parseCsvWithHeaders(z.object({ csv: z.string().max(5_000_000) }).parse(req.body).csv, ITEM_REQUIRED_HEADERS);
   const report = [];
   for (const [index, row] of rows.entries()) {
     try {
@@ -30,7 +33,12 @@ router.post('/items', requireAuth, requireRole('manager'), async (req, res) => {
         description: z.string().max(2000).optional(), unit: z.string().trim().min(1).max(32),
         category: z.string().trim().min(1), reorderlevel: z.coerce.number().min(0),
       }).parse(row);
-      const category = await Category.findOne({ $or: [{ name: input.category }, ...( /^[a-f\d]{24}$/i.test(input.category) ? [{ _id: input.category }] : [])] });
+      const category = await Category.findOne({
+        $or: [
+          { name: { $regex: `^${escapeRegex(input.category)}$`, $options: 'i' } },
+          ...(/^[a-f\d]{24}$/i.test(input.category) ? [{ _id: input.category }] : []),
+        ],
+      });
       if (!category) throw new Error(`Unknown category: ${input.category}`);
       const session = await mongoose.startSession();
       let item;
@@ -49,7 +57,7 @@ router.post('/items', requireAuth, requireRole('manager'), async (req, res) => {
 });
 
 router.post('/receipts', requireAuth, requireRole('manager'), async (req, res) => {
-  const rows = parseCsv(z.object({ csv: z.string().max(5_000_000) }).parse(req.body).csv);
+  const rows = parseCsvWithHeaders(z.object({ csv: z.string().max(5_000_000) }).parse(req.body).csv, RECEIPT_REQUIRED_HEADERS);
   const report = [];
   for (const [index, row] of rows.entries()) {
     try {

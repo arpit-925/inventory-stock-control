@@ -8,7 +8,7 @@ import Movement from '../models/Movement.js';
 import ItemTimeline from '../models/ItemTimeline.js';
 import StaffLocationAssignment from '../models/StaffLocationAssignment.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { ledgerStockLookup, ledgerStockFields, ensureInventoryGuard, lockInventoryItem } from '../services/inventory.js';
+import { ledgerStockLookup, ledgerStockFields, ensureInventoryGuard, lockInventoryItem, updateAlertCycle } from '../services/inventory.js';
 
 const router = Router();
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
@@ -45,7 +45,7 @@ router.get('/', requireAuth, async (req, res) => {
   if (req.query.lowStock === 'true') pipeline.push({ $match: { $expr: { $lte: ['$onHand', '$reorderLevel'] } } });
   if (req.query.location && mongoose.isValidObjectId(req.query.location)) {
     const locationId = new mongoose.Types.ObjectId(req.query.location);
-    pipeline.push({ $match: { $expr: { $gt: [{ $size: { $filter: { input: '$stockByLocation', as: 'stock', cond: { $eq: ['$$stock.location', locationId] } } } }, 0] } } });
+    pipeline.push({ $match: { $expr: { $gt: [{ $size: { $filter: { input: '$stockByLocation', as: 'stock', cond: { $and: [{ $eq: ['$$stock.location', locationId] }, { $gt: ['$$stock.quantity', 0] }] } } } }, 0] } } });
   }
   pipeline.push({ $facet: {
     data: [
@@ -115,15 +115,23 @@ router.get('/:id', requireAuth, async (req, res) => {
 router.patch('/:id', requireAuth, requireRole('manager'), async (req, res) => {
   const input = itemInput.partial().parse(req.body);
   if (input.category && !(await Category.exists({ _id: input.category }))) return res.status(400).json({ message: 'Category not found' });
+  if (input.reorderLevel !== undefined && mongoose.isValidObjectId(req.params.id)) {
+    await ensureInventoryGuard(req.params.id);
+  }
   const session = await mongoose.startSession();
   let item;
   try {
     await session.withTransaction(async () => {
       item = await Item.findById(req.params.id).session(session);
       if (!item) return;
+      if (input.reorderLevel !== undefined) {
+        await lockInventoryItem(item._id, session);
+      }
       const events = [];
+      let reorderLevelChanged = false;
       for (const field of ['name', 'category', 'reorderLevel']) {
         if (input[field] !== undefined && String(input[field]) !== String(item[field])) {
+          if (field === 'reorderLevel') reorderLevelChanged = true;
           let oldValue = item[field];
           let newValue = input[field];
           if (field === 'category') {
@@ -140,6 +148,7 @@ router.patch('/:id', requireAuth, requireRole('manager'), async (req, res) => {
       Object.assign(item, input);
       await item.save({ session });
       if (events.length) await ItemTimeline.insertMany(events, { session });
+      if (reorderLevelChanged) await updateAlertCycle(item, session, { forceReopen: true });
     }
     );
   } finally { await session.endSession(); }
