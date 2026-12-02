@@ -1,37 +1,59 @@
-# AI prompts used
+# AI prompts
 
-This log records the substantive prompts from this development session and corrections made after running the code. User-provided master prompts are summarized by their exact purpose rather than copied in full.
+This is a plain-language record of the main prompts used on Stockroom, in the order they came up. The original long prompts are summarized here so the important request, result, and follow-up are easy to read.
 
-## 1. Repository inspection and Phase 1
-
-### Prompt
-
-The pasted “COMPLETE MASTER DEVELOPMENT PROMPT” asked to inspect the existing repository, report its frontend/backend/dependencies/Git state and missing requirements, then begin Phase 1 without generating the whole application at once. It required a white/light theme and honest verification.
-
-### What you got
-
-The repository inspection found only documentation templates, backend dependencies with empty source directories, an empty frontend, and one initial Git commit. The first implementation added the Express health endpoint, environment template, and React/Vite shell.
-
-### What you corrected
-
-The first npm attempt could not use the user-level cache in the sandbox. Moving the npm cache into `frontend/.npm-cache` (ignored by Git) let npm expose a dependency conflict: `@vitejs/plugin-react@latest` required Vite 8 while the project uses Vite 6. The plugin was pinned to compatible 4.x, install succeeded, and the production build passed.
-
-## 2. End-to-end execution
+## Getting the project started
 
 ### Prompt
 
-The pasted “MASTER EXECUTION PROMPT — END-TO-END DEVELOPMENT” asked to continue from the Phase 1 handoff, inspect current state, build all ten required goals incrementally, keep the light theme, test, document, and prepare deployment without claiming unverified work.
+Inspect the existing repository, explain what is already there and what is missing, then begin the first implementation phase. Keep the light design and build the application in stages instead of generating everything at once.
 
 ### What you got
 
-The implementation added Mongoose models, initial API routes for auth/master data/items/movements, ledger aggregation, a seed script, alert/dashboard/CSV endpoints, and corresponding browser screens.
+The initial inspection found mostly documentation, an empty frontend, and backend dependencies without application code. The first pass added the Express health endpoint and a React/Vite shell.
 
 ### What you corrected
 
-The first Mongoose movement validation hook used a `next` callback. With the installed Mongoose version, validate middleware did not receive `next`; the test failed with `TypeError: next is not a function`. The hook was changed to synchronous middleware and tests then passed. A CSV parser draft also had a missing closing parenthesis, caught by `node --check`; it was fixed and parser/escaping tests were added.
+The first dependency install ran into a sandbox cache restriction. After moving the cache into an ignored project folder, npm showed that the newest React Vite plugin expected a newer Vite version. The plugin was pinned to a compatible release and the frontend build passed.
 
-The dependency audit also surfaced advisories in the original router and nodemon ranges. React Router was upgraded to v7 and nodemon was pinned to the audited compatible version; both package audits then reported zero vulnerabilities.
+## Building the inventory workflows
 
-### Remaining verification
+### Prompt
 
-The local MongoDB replica set and both seeded roles are verified. Ledger/workflow integration now covers timeline history, item CSV partial success, dashboard aggregates, alerts, access scopes, and edge cases. Browser visual QA and deployment remain unverified; see `docs/plan.md` for the current checklist.
+Continue from the Phase 1 handoff and implement the required inventory features in stages. Preserve the light theme and existing architecture, test the workflows, document the work, and be clear about anything that has not been verified.
+
+### What you got
+
+The project grew to include the MongoDB models, authentication and role checks, item and movement APIs, ledger-derived stock, dashboard and CSV features, and the main application screens.
+
+### What you corrected
+
+An early Mongoose validation hook used a `next` callback that the installed Mongoose version did not provide. The test exposed the error, so the hook was changed to synchronous validation. A CSV parser draft also had a syntax error, caught by `node --check`, and was corrected. Dependency audit findings led to compatible router and nodemon versions being selected.
+
+## Investigating item editing in production
+
+### Prompt
+
+The first item-edit request asked to trace the edit form through Axios, authentication, the item route, validation, and MongoDB; investigate the deployed `PATCH` network error; preserve manager-only editing and ledger-derived stock; improve error handling; and run the relevant checks.
+
+### What you got
+
+The source showed that the form submits `PATCH /api/items/:id` with the expected fields and bearer token. The backend has a manager-only route with validation. I initially suspected that Render’s `CLIENT_URL` was missing or stale and changed the production CORS fallback.
+
+### What you corrected
+
+You pointed out that Render already had the Vercel URL in `CLIENT_URL`. That made the original CORS diagnosis an assumption, so I checked the live API instead. Its health endpoint returned `200` with MongoDB connected; the Vercel-origin `PATCH` preflight returned `204` with the required method and headers; and a PATCH with an invalid token returned a CORS-readable `401`. Those checks show that CORS, database readiness, and route registration were working at the time of inspection. They do not verify an authenticated manager update.
+
+## Checking the complete create and edit flow
+
+### Prompt
+
+The follow-up asked to verify manager item creation and editing end to end, including validation, duplicate SKUs, permissions, persistence, and the effect on stock. It also asked for integration coverage and explicitly said not to claim success without a successful test.
+
+### What you got
+
+The existing forms already sent the expected item fields, while the backend kept stock in the movement ledger. I updated the create and edit modals to show API errors, prevent duplicate submissions, and refresh after success. I expanded the opt-in workflow integration test to cover item creation, editing all requested fields, invalid data, duplicate SKUs, invalid IDs, and staff restrictions. Test database names were shortened to fit MongoDB’s limit, and database-backed tests were made to require a dedicated `TEST_MONGODB_URI` rather than falling back to the app’s normal database.
+
+### What you corrected
+
+The production CORS check still did not explain the manager’s `ERR_NETWORK`. I could not use a manager session or access the matching Render log entry, so I stopped short of claiming the update was fixed or persisted. The frontend build passed and the regular backend suite passed, but the database integration and API tests were skipped because no dedicated test database or test API credentials were configured. The remaining correction is to diagnose the authenticated PATCH using its Render log entry and browser Network result, with tokens removed.
