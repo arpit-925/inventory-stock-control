@@ -1,29 +1,131 @@
-# Database schema
+# Schema
 
-All collections are Mongoose models. Mongoose timestamps provide `createdAt` and `updatedAt` unless an append-only event collection intentionally omits `updatedAt`. ObjectId references are not embedded so history can be queried independently.
+All data lives in MongoDB through Mongoose models (`backend/src/models/`). Unless noted as append-only, each collection includes `createdAt` and `updatedAt` timestamps.
 
-## Models and relationships
+## Table by table: columns and types
 
-| Collection | Fields and constraints | Relationships / indexes |
-|---|---|---|
-| `users` | `name`, normalized unique `email`, hidden `passwordHash`, `role` (`manager` or `staff`), `isActive`, timestamps | One user records many movements, timeline events, and assignments. |
-| `categories` | unique `name`, `description`, `createdBy`, timestamps | One category has many items. Referenced categories cannot be deleted through the API. |
-| `locations` | `name`, unique normalized `code`, address, description, `isActive`, `createdBy`, timestamps | Many-to-many with staff through assignments; referenced by movement entries. |
-| `stafflocationassignments` | `staff`, `location`, `assignedBy`, `assignedAt` | Unique compound `(staff, location)` index; reverse `(location, staff)` index. |
-| `items` | unique normalized `sku`, name, description, unit, category, non-negative `reorderLevel`, `isArchived`, `createdBy`, timestamps | One item has many movements and timeline events. Indexes support name and category/archive filtering. No on-hand balance is stored. |
-| `movements` | item, type, positive quantity, location or source/destination locations, adjustment direction/reason, note/reference, recorder, `createdAt` | Append-only API. Indexes on item/location/date and date/type support item history and movement lists. A transfer is one event with both endpoints. |
-| `itemtimelines` | item, event type, optional field/old/new values/note, performer, `createdAt` | Append-only API. Compound `(item, createdAt)` index gives ordered item history. |
-| `alertstates` | unique item, dismissal actor/time, `isDismissed`, `lastAboveReorderAt`, timestamps | One state per item. The current alert list is computed from ledger quantities and joined with this state. |
-| `inventoryguards` | unique item, monotonically incremented `version`, timestamps | One guard per item serializes concurrent inventory writers inside MongoDB transactions; it is not a quantity. |
+### 1. `users` (`User.js`)
+- `_id`: `ObjectId`
+- `name`: `String` (required, trimmed, max 100)
+- `email`: `String` (required, unique, lowercased, trimmed)
+- `passwordHash`: `String` (required, `select: false`)
+- `role`: `String` (`'manager' | 'staff'`, required)
+- `isActive`: `Boolean` (default `true`)
+- `createdAt`, `updatedAt`: `Date`
 
-### Ledger semantics
+### 2. `categories` (`Category.js`)
+- `_id`: `ObjectId`
+- `name`: `String` (required, unique, trimmed, max 80)
+- `description`: `String` (trimmed, max 500, default `''`)
+- `createdBy`: `ObjectId` -> `User` (required)
+- `createdAt`, `updatedAt`: `Date`
 
-Receipt contributes `+quantity` at `location`; issue contributes `-quantity`; an adjustment contributes a signed effect from its direction at `location`. A transfer contributes `-quantity` at its source and `+quantity` at its destination. Therefore a transfer changes per-location stock but not the system-wide total. Stock queries aggregate these entries rather than reading a mutable quantity field.
+### 3. `locations` (`Location.js`)
+- `_id`: `ObjectId`
+- `name`: `String` (required, trimmed, max 120)
+- `code`: `String` (required, unique, uppercased, trimmed, max 24)
+- `address`: `String` (trimmed, max 300, default `''`)
+- `description`: `String` (trimmed, max 500, default `''`)
+- `isActive`: `Boolean` (default `true`)
+- `createdBy`: `ObjectId` -> `User` (required)
+- `createdAt`, `updatedAt`: `Date`
 
-Database unique indexes enforce identity and assignment uniqueness. Mongoose validates document shapes and references' presence; service code verifies that referenced records exist and are active. Authorization and sufficient-stock rules live in the server because they depend on the authenticated user and the transaction's ledger snapshot. Movement and timeline routes expose no update/delete operations, and event fields are marked immutable in Mongoose.
+### 4. `stafflocationassignments` (`StaffLocationAssignment.js`)
+- `_id`: `ObjectId`
+- `staff`: `ObjectId` -> `User` (required)
+- `location`: `ObjectId` -> `Location` (required)
+- `assignedBy`: `ObjectId` -> `User` (required)
+- `assignedAt`: `Date` (default `Date.now`)
+- Indexes: unique `(staff, location)` and `(location, staff)`
 
-## Denormalization and scale
+### 5. `items` (`Item.js`)
+- `_id`: `ObjectId`
+- `sku`: `String` (required, unique, uppercased, trimmed, max 64)
+- `name`: `String` (required, trimmed, max 160)
+- `description`: `String` (trimmed, max 2000, default `''`)
+- `unit`: `String` (required, trimmed, max 32)
+- `category`: `ObjectId` -> `Category` (required)
+- `reorderLevel`: `Number` (required, min `0`, default `0`)
+- `isArchived`: `Boolean` (default `false`)
+- `createdBy`: `ObjectId` -> `User` (required)
+- `createdAt`, `updatedAt`: `Date`
+- Indexes: `(name)`, `(category, isArchived)`
 
-Movement and timeline rows snapshot the actor relationship but populate the current actor name for display; names are not copied into the event. Category/location names are also populated at read time. This keeps master data normalized. The `InventoryGuard` version is a small coordination record, not an inventory cache.
+### 6. `movements` (`Movement.js`) — append-only
+- `_id`: `ObjectId`
+- `item`: `ObjectId` -> `Item` (required, immutable)
+- `type`: `String` (`'receipt' | 'issue' | 'transfer' | 'adjustment'`, required, immutable)
+- `quantity`: `Number` (required, `> 0`, immutable)
+- `location`: `ObjectId` -> `Location` (immutable; used for receipt/issue/adjustment)
+- `sourceLocation`: `ObjectId` -> `Location` (immutable; used for transfer)
+- `destinationLocation`: `ObjectId` -> `Location` (immutable; used for transfer)
+- `adjustmentDirection`: `String` (`'increase' | 'decrease'`, immutable; used for adjustment)
+- `reason`: `String` (trimmed, max 500, immutable; required for adjustment)
+- `note`: `String` (trimmed, max 1000, immutable)
+- `reference`: `String` (trimmed, max 100, immutable)
+- `recordedBy`: `ObjectId` -> `User` (required, immutable)
+- `createdAt`: `Date` (no `updatedAt`)
+- Indexes: `(item, createdAt desc)`, `(location, createdAt desc)`, `(sourceLocation, createdAt desc)`, `(destinationLocation, createdAt desc)`, `(createdAt desc, type)`
 
-At 100x volume, repeated ledger aggregation and `$lookup` on item lists/dashboard will be the first bottleneck. The next step would be a materialized, transactionally maintained per-item/per-location balance projection with reconciliation against this immutable ledger, plus aggregation precomputation and archival/partitioning strategy. That projection is deliberately absent until correctness tests can prove it matches the ledger. Transaction operations require a MongoDB replica set; Atlas supplies one, while a standalone local `mongod` does not.
+### 7. `itemtimelines` (`ItemTimeline.js`) — append-only
+- `_id`: `ObjectId`
+- `item`: `ObjectId` -> `Item` (required, immutable)
+- `eventType`: `String` (`'item_created' | 'field_changed' | 'note'`, required, immutable)
+- `field`: `String` (`'name' | 'category' | 'reorderLevel' | null`, default `null`, immutable)
+- `oldValue`: `Mixed` (immutable)
+- `newValue`: `Mixed` (immutable)
+- `note`: `String` (trimmed, max 2000, immutable)
+- `performedBy`: `ObjectId` -> `User` (required, immutable)
+- `createdAt`: `Date` (no `updatedAt`)
+- Index: `(item, createdAt asc)`
+
+### 8. `alertstates` (`AlertState.js`)
+- `_id`: `ObjectId`
+- `item`: `ObjectId` -> `Item` (required, unique)
+- `isDismissed`: `Boolean` (default `false`)
+- `dismissedBy`: `ObjectId` -> `User` (default `null`)
+- `dismissedAt`: `Date` (default `null`)
+- `lastAboveReorderAt`: `Date` (default `null`)
+- `createdAt`, `updatedAt`: `Date`
+
+### 9. `inventoryguards` (`InventoryGuard.js`)
+- `_id`: `ObjectId`
+- `item`: `ObjectId` -> `Item` (required, unique)
+- `version`: `Number` (default `0`)
+- `createdAt`, `updatedAt`: `Date`
+
+## Relationships: one-to-many vs. many-to-many
+
+- **One-to-many:**
+  - `User` -> `Category`, `Location`, `Item`, `Movement`, `ItemTimeline` (one user creates or records many records).
+  - `Category` -> `Item` (one category groups many items).
+  - `Item` -> `Movement`, `ItemTimeline` (one item has many ledger movements and timeline events).
+  - `Location` -> `Movement` (one location appears on many receipts, issues, adjustments, and transfers).
+- **One-to-one:**
+  - `Item` <-> `AlertState` and `Item` <-> `InventoryGuard` (at most one alert state and one concurrency guard per item).
+- **Many-to-many:**
+  - `User` (staff) <-> `Location` via `StaffLocationAssignment`. Any staff member can be assigned to any number of locations, and any location can have any number of staff assigned to it.
+
+## Database constraints vs. application code
+
+- **Enforced by the database (MongoDB indexes & Mongoose schema):**
+  - Uniqueness for `users.email`, `categories.name`, `locations.code`, `items.sku`, `alertstates.item`, `inventoryguards.item`, and the `(staff, location)` pair on `stafflocationassignments`. Database indexes are the only safe way to prevent duplicates under concurrent requests.
+  - Field types, enums, string lengths, positive quantities, and `immutable: true` on `Movement` and `ItemTimeline` fields.
+- **Enforced by application code (Zod, middleware, and `services/inventory.js`):**
+  - Role and location-assignment authorization (`requireRole`, `requireLocationAccess`), because permissions depend on the authenticated `req.user`.
+  - Referential and active-state checks (e.g., blocking movements on archived items or inactive locations, blocking deletion of categories still referenced by items).
+  - Sufficient-stock checks before issues and transfers: MongoDB cannot enforce a cross-document sum constraint natively, so the service layer aggregates the item's ledger inside a transaction protected by `InventoryGuard`.
+
+## What did we deliberately denormalise?
+
+Very little—master data stays normalized via `ObjectId` references and is populated at read time so renaming a user, category, or location never leaves stale names on old records. The two intentional exceptions are:
+
+- **`ItemTimeline.oldValue` and `newValue` (`Mixed`):** Field-change events store the actual previous and new values at the time of the edit so the audit trail stays self-contained even if the item is modified again later.
+- **`AlertState` and `InventoryGuard`:** Both are small per-item operational state documents (`isDismissed`/`lastAboveReorderAt` and `version`) separated from `Item` so alert dismissals and transaction locking don't contend on or clutter the main catalog collection.
+
+## What would break first at 100x the data?
+
+1. **Repeated ledger aggregation on reads:** Every inventory list query, dashboard chart, and low-stock alert check aggregates the `movements` collection on the fly. At 100x volume, summing hundreds of thousands of movement rows on every page load would slow down reads and spike MongoDB CPU.
+   - *Fix:* Maintain a transactional per-item/per-location balance projection (or periodic snapshot + delta) verified against the immutable ledger, plus pre-aggregated daily/weekly dashboard rollups.
+2. **Single-item write contention on `InventoryGuard`:** Because every stock movement for an item increments that item's single `InventoryGuard` document, a high-volume SKU receiving many concurrent writes would serialize and hit transaction retry limits.
+   - *Fix:* Scope the guard to `(item, location)` rather than `(item)` alone so writes at different warehouses don't contend on the same lock document.

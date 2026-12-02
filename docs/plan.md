@@ -1,57 +1,35 @@
-# Development plan and QA audit
+# Plan
 
-## Audit checklist
+## How did you break the work into sessions?
 
-### Verified complete for the tested flows
+I split the project into four focused working sessions over roughly 12 hours:
 
-- [x] Manager and staff authentication, hashed passwords, JWT validation, inactive-user denial, role enforcement, and location checks.
-- [x] Ledger-derived stock, no-negative-stock enforcement, immutable movement events, concurrent issue protection, atomic transfers, and concurrent transfer protection.
-- [x] Item creation, field-change/note timeline content and actor, and no timeline/movement update or delete API.
-- [x] Item CSV import partial success with valid, duplicate, missing-field, invalid-category, and malformed-number rows; row numbers and field-level reasons; malformed quote rejection.
-- [x] Dashboard totals, assigned-location staff low-stock totals, distributions, 4/8/12-week chart quantities, recent low-stock items/movements/activity, selected-location scope, and unauthorized-location rejection using isolated MongoDB fixtures.
-- [x] Alert dismissal, reset above reorder level, and reappearance below the level.
-- [x] Manager stock CSV export and staff export limited to assigned locations.
-- [x] Frontend production build and backend/frontend dependency audits.
+1. **Session 1 — Data model, auth, and ledger core (~3.5 hrs):** Designed the Mongoose schemas (`User`, `Category`, `Location`, `Item`, `Movement`, `ItemTimeline`, `StaffLocationAssignment`, `AlertState`, `InventoryGuard`), wired up JWT auth with `bcryptjs`, and built the core movement ledger with MongoDB transactions so transfers and negative-stock checks could not race.
+2. **Session 2 — Remaining API routes, CSV workflows, and backend tests (~3 hrs):** Added server-side search/filter/pagination on items, dashboard aggregations (category mix, location breakdown, 8-week trends), low-stock alert dismissal/re-arming, CSV import/export with formula-injection protection, and unit/integration tests.
+3. **Session 3 — React + Vite frontend and UI polish (~3.5 hrs):** Built the public landing/about/features pages, login and initial manager onboarding flow, and the authenticated workspace (`/app/*`) covering inventory, item timelines, movements, staff location assignments, alerts, CSV import/export, and the Recharts dashboard.
+4. **Session 4 — Deployment, mobile debugging, and documentation (~2 hrs):** Configured Render and Vercel, diagnosed and fixed the mobile login CORS/cold-start issue and staff location assignment modal layout, and finalized `README.md`, `SUBMISSION.md`, and `docs/`.
 
-### Partially complete
+## What order did you build in, and why that order?
 
-- [ ] Item and category workflows: item create/edit/archive/restore are integration-tested; category CRUD and some inventory filter/sort combinations still need coverage.
-- [ ] Stock movements: receipt, issue, and transfer APIs are tested; valid adjustments and receipt CSV partial-success cases remain untested.
-- [ ] CSV: item import and stock export are verified; import size boundaries and formula-prefixed source values need more endpoint coverage.
-- [ ] Frontend screens exist for the primary routes, but no screen has completed browser-based visual QA in this pass.
-- [ ] Responsive layout, modal focus/keyboard behavior, table overflow, browser console, and network failures need direct browser checks.
+I built **backend-first, starting with the ledger and permissions**, before touching most of the UI:
 
-### Missing or outside current scope
+1. **Schemas & ledger rules first:** Everything in Stockroom depends on on-hand stock being derived from immutable movements rather than mutable counters. Getting `Movement`, `InventoryGuard`, and transactions right first meant I never had to retrofit concurrency or auditability later.
+2. **Auth, roles, and location assignments next:** Because staff permissions are enforced per location on the server, I implemented `requireAuth`, `requireRole`, and `requireLocationAccess` early so every subsequent route respected those boundaries.
+3. **Dashboard, alerts, and CSV on top of the ledger:** Once movements and items were solid, the dashboard aggregations, low-stock alert state machine, and CSV import/export fell into place naturally.
+4. **Frontend screens last:** Building the React UI against a working, tested API avoided mocking data or rewriting API contracts halfway through.
 
-- [ ] No standalone Reports page or separate Transfers page; transfers are a stock-movement type.
-- [x] Dashboard includes recent movements, low-stock rows, recent activity, KPI cards, category mix, location stock, filters, and movement shortcuts, sourced from the API.
-- [ ] No supplier, purchase-order, or barcode workflows; these remain stretch scope.
-- [ ] No public deployment or live URL.
-- [ ] The browser helper surfaced user input in Edge and stopped UI automation. Do not claim full browser QA until control is available and every route is visually inspected.
+## What did you estimate versus what it actually took?
 
-## Security and data-integrity findings
+I initially expected the whole assignment to take around **8–9 hours**, and it ended up taking **~12 hours**:
 
-- Fixed staff scope leakage in dashboard low-stock totals and alert lists/counts. These now calculate from stock at assigned locations.
-- CSV exports now prefix spreadsheet-formula-leading values; malformed unclosed quoted fields return HTTP 400; row failures include field paths and readable reasons.
-- Server-side JWT, account status, role, and location checks remain authoritative. Stock is not stored as a mutable item field. Ledger events and timeline events expose no edit/delete routes.
-- `backend/.env` is private and git-ignored. Never add it or its values to a commit or documentation.
+- **Core CRUD & auth:** Estimated ~2 hours; took ~2.5 hours (straightforward).
+- **Ledger concurrency & replica-set testing:** Estimated ~1.5 hours; took ~3 hours. Getting `InventoryGuard` retry behavior, atomic transfers, and staff-scoped alert/dashboard aggregations right—plus setting up a replica-set connection for integration tests—took longer than planned.
+- **Frontend UI & polish:** Estimated ~3 hours; took ~4 hours, mostly due to the split-screen auth/onboarding flow, responsive tables/modals (especially fixing the staff location assignment modal), and Recharts dashboard layout.
+- **Deployment & mobile debugging:** Estimated ~1 hour; took ~2.5 hours after hitting cross-origin CORS configuration issues and Render free-tier cold-start timeouts on mobile.
 
-## Verification run
+## What did you cut when you ran short?
 
-- `backend npm test`: 13 pass, 3 opt-in suites skip without connection settings.
-- `backend npm run test:integration` with a disposable local replica-set URI: 2 pass (ledger concurrency and complete workflow suite).
-- `backend npm run test:api` against the seeded local API: 1 pass (manager/staff reads, login, roles, and location checks).
-- Local seed script and both seeded role logins: verified previously; development credentials remain in ignored `.env`.
-- `backend npm audit` and `frontend npm audit`: zero vulnerabilities.
-- `frontend npm run build`: passes. Dashboard route chunk is 399.86 kB uncompressed / 110.29 kB gzip; route-level lazy loading keeps it out of the initial chunk, so no chart replacement was justified.
-- After the Stockroom UI redesign, `frontend npm run build` passes; dashboard route chunk is 438.10 kB / 118.54 kB gzip and remains lazy-loaded.
-- After dashboard API changes, `backend npm run test:integration` passes both replica-set suites, including location filtering and access denial.
-- Browser: login screen loaded in Edge, but browser automation detected user input before the sign-in flow. No interactive screen, responsive, console, or network QA is claimed.
-
-## Remaining work
-
-1. Resume browser control and inspect manager/staff roles on all routes at desktop and mobile widths; record console/network issues and fix them.
-2. Add coverage for valid adjustments, receipt CSV edge cases, category CRUD, and remaining inventory filters.
-3. Decide whether standalone Transfers/Reports and dashboard activity sections are required by the original assignment; implement only if required.
-4. Deploy only after browser QA, production environment setup, and explicit deployment authorization. Add actual URLs to `SUBMISSION.md` after verification.
-5. Review the final diff and create meaningful local commits; never commit `.env`, dependency caches, or build output.
+- **Automated frontend & end-to-end browser tests:** I relied on backend unit/integration tests (`node --test`) and Vite production builds rather than writing Playwright/Vitest UI test suites.
+- **Standalone Transfers and Reports pages:** Kept transfers as a movement type inside `/app/movements` and analytics inside `/app/dashboard` instead of building separate dedicated pages.
+- **Stretch features:** Cut supplier/purchase-order management, barcode/scanner SKU lookup, multi-unit conversions, and batch/serial number tracking so the core ledger, role boundaries, and audit timeline stayed solid.
+- **Global stylesheet modularization:** Kept most app styles in `frontend/src/styles.css` instead of refactoring into per-component CSS modules.

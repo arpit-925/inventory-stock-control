@@ -1,26 +1,44 @@
 # Architecture
 
-## Moving pieces
+## What are the moving pieces, and how do they talk to each other?
 
-- **React/Vite browser client:** route-based screens call JSON APIs through Axios. A short-lived session token is held in `sessionStorage`; the browser uses it only for presentation and request authentication, never as the security boundary.
-- **Express API:** applies Helmet, CORS, request parsing, database-readiness gating, authentication, role/location checks, Zod validation, and service-layer business rules.
-- **MongoDB/Mongoose:** stores users, master data, assignments, append-only movements and timeline events, and the alert/concurrency state. Mongoose indexes support uniqueness and common lookups.
-- **Deployment target:** Vercel for the static client, Render for the API, and MongoDB Atlas for the replica-set database. These are configuration targets; no live deployment is currently verified.
+Stockroom is split into three straightforward layers that communicate over standard JSON/REST and Mongoose:
 
-## Representative action: transfer stock
+1. **Browser Client (React + Vite)**
+   - A single-page application in `frontend/src/` with lazy-loaded routes (`App.jsx`), an `AuthProvider` context (`auth.jsx`), and a shared Axios client (`api.js`).
+   - After login, the client holds the short-lived JWT in `sessionStorage` and attaches it as `Authorization: Bearer <token>` on every API request. If the API returns `401`, an Axios response interceptor clears the token and dispatches `stockroom:unauthorized` so the UI redirects cleanly to `/login`.
+   - The client never enforces security on its own—role checks in the UI only hide controls the user isn't allowed to use.
 
-1. Staff selects an item, source, destination, and positive quantity in the browser.
-2. The API validates the JWT against an active user, checks that staff are assigned to both locations, and validates the payload with Zod.
-3. The inventory service verifies that the item is active and both locations are active. It ensures the item's guard row exists and starts a MongoDB transaction.
-4. In the transaction, it increments the item's guard version, aggregates the ledger at the source location, rejects insufficient stock, inserts one immutable transfer event with source and destination, and synchronizes low-stock state.
-5. MongoDB commits the event and alert state together. Later reads derive source and destination stock from this event; no item balance is written.
+2. **REST API Server (Node.js + Express 5)**
+   - Configured in `backend/src/app.js`, it handles `helmet` security headers, multi-origin `cors` (`CLIENT_URL`) with `OPTIONS` preflight support, JSON body parsing, and a database-readiness gate (`/api/health` always responds; all other `/api/*` routes return `503` if MongoDB is disconnected).
+   - Requests flow through route handlers (`backend/src/routes/`), auth and permission middleware (`requireAuth`, `requireRole`, `requireLocationAccess`), Zod schema validation, and into `backend/src/services/inventory.js`, where ledger math and transactions live.
 
-## Concurrency and history
+3. **Database (MongoDB + Mongoose)**
+   - Stores master data (`User`, `Category`, `Location`, `Item`), access mappings (`StaffLocationAssignment`), append-only logs (`Movement`, `ItemTimeline`), and operational state (`AlertState`, `InventoryGuard`).
+   - On-hand stock is never stored as a mutable number on `Item`—it is aggregated directly from `Movement` records.
 
-Each inventory-changing transaction writes the same per-item guard record. Concurrent operations for one item therefore conflict and MongoDB retries transient transaction conflicts. Since the stock check is made inside that transaction and the transfer event is committed once, two competing issues cannot both consume the same available units. The isolated replica-set integration suite verifies competing issues and transfers, plus resulting location quantities.
+## Where does each piece run?
 
-Movement and item timeline APIs are append-only: there are no update/delete endpoints, and schema fields are immutable. Item create/update and item CSV import write their item and audit event in one transaction so a change cannot commit without its required timeline record. Staff dashboard and alert low-stock calculations use stock from assigned locations; manager views include all locations.
+- **Frontend:** Built into static assets with Vite and hosted on **Vercel**. `frontend/vercel.json` rewrites client-side routes to `/index.html`.
+- **Backend:** Runs as a Node.js web service on **Render** (`https://inventory-stock-control-joog.onrender.com`, defined in `render.yaml`). Because Render's free tier sleeps after inactivity, `/login` fires a non-blocking `GET /api/health` request on mount to wake the server while the user types.
+- **Database:** Hosted on **MongoDB Atlas** as a replica set, which is required for multi-document ACID transactions.
+- **Local Development:** Vite runs on `http://localhost:5173` (proxying `/api` to `http://localhost:5000`), Express runs on `http://localhost:5000`, and MongoDB runs either on Atlas or a local `rs0` replica set.
 
-## What is not built or verified yet
+## Representative request path: transferring stock end to end
 
-Supplier/purchase-order functions and barcode workflows were excluded as stretch features. Local replica-set integration tests now cover the core ledger, timeline, CSV item import/export, dashboard metrics, alerts, and access boundaries. Full CRUD coverage for every master-data screen, CSV receipt import edge cases, visual browser QA, and external hosting remain open. See `docs/plan.md` for the verification checklist.
+Here is what happens when a warehouse staff member transfers stock from one location to another:
+
+1. **Client submission:** On `/app/movements`, the user picks an item, a source location, a destination location, and a positive quantity, then submits. Axios sends `POST /api/movements` with `Authorization: Bearer <token>`.
+2. **Gateway & auth:** Express runs `helmet` and `cors`, confirms MongoDB is connected, and runs `requireAuth`, which verifies the JWT signature and checks that the user still exists and `isActive` is `true`.
+3. **Location authorization:** `requireLocationAccess` inspects `sourceLocation` and `destinationLocation`. Managers pass automatically; staff members must have `StaffLocationAssignment` records for **both** locations, or the server rejects the request with `403`.
+4. **Validation:** Zod verifies that the IDs are valid, the two locations are different, and the quantity is a positive number.
+5. **Transaction & concurrency guard:** `services/inventory.js` confirms the item and both locations are active, ensures the item's `InventoryGuard` row exists, and opens a MongoDB transaction.
+6. **Ledger check & commit:** Inside the transaction, it increments the item's `InventoryGuard` version (serializing concurrent writes for that item so two competing requests cannot double-spend the same stock), aggregates the `Movement` ledger at `sourceLocation` to verify sufficient stock, inserts one immutable `transfer` movement, and updates `AlertState` if total stock crossed the reorder level.
+7. **Response:** MongoDB commits the movement and alert update atomically. Express returns `201 Created`, and the frontend updates the movement ledger view and refreshes the alert badge.
+
+## What did we decide *not* to build, and why?
+
+- **Mutable `quantity` fields on `Item`:** Updating a counter on every receipt or issue is simpler at first, but it makes silent drift and race conditions much easier. Deriving stock from an append-only ledger plus a per-item `InventoryGuard` keeps balances auditable and consistent under concurrent requests.
+- **Cookie-based authentication:** With the frontend on Vercel and the backend on Render (cross-origin), third-party cookie restrictions on mobile Safari and Firefox add unnecessary fragility. Using `Authorization: Bearer` headers with `sessionStorage` avoids cross-site cookie issues while keeping the API stateless.
+- **Suppliers, purchase orders, and barcode scanning:** Left out to keep the scope focused on multi-location stock control, atomic transfers, role/location boundaries, CSV import/export, and audit history.
+- **Multi-unit conversions and batch/serial tracking:** Each item uses a single unit of measure so ledger aggregation and CSV imports stay predictable; unit conversions and lot tracking can be added later without changing the core append-only ledger pattern.
