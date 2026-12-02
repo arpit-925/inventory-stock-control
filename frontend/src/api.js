@@ -65,12 +65,23 @@ export function wakeServer() {
 }
 
 export function messageFrom(error) {
-  if (error?.response?.data?.message) {
-    return error.response.data.message;
+  const status = error?.response?.status;
+  const serverMessage = error?.response?.data?.message;
+  if (status === 400) {
+    const issues = error.response.data?.issues;
+    if (Array.isArray(issues) && issues.length) {
+      return issues.map((issue) => `${issue.path?.join?.('.') || 'Field'}: ${issue.message}`).join('; ');
+    }
+    return serverMessage || 'The submitted item details are invalid. Check the fields and try again.';
   }
-  if (error?.response?.status === 503) {
+  if (status === 401) return serverMessage || 'Your session has expired. Please sign in again.';
+  if (status === 403) return serverMessage || 'You do not have permission to update this item.';
+  if (status === 404) return serverMessage || 'This inventory item could not be found.';
+  if (status === 503) {
     return 'The server is starting up or temporarily unavailable. Please try again in a moment.';
   }
+  if (status >= 500) return serverMessage || 'The server could not complete the request. Please try again later.';
+  if (serverMessage) return serverMessage;
   if (error?.code === 'ECONNABORTED' || error?.message?.toLowerCase().includes('timeout')) {
     return 'The server took too long to respond. It may be waking up — please try again.';
   }

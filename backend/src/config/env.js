@@ -1,7 +1,10 @@
 import 'dotenv/config';
 
 function parseClientUrls(raw) {
-  const value = raw || 'http://localhost:5173';
+  const defaultUrls = process.env.NODE_ENV === 'production'
+    ? 'https://inventory-stock-control-nine.vercel.app'
+    : 'http://localhost:5173';
+  const value = raw || defaultUrls;
   return value
     .split(',')
     .map((entry) => entry.trim().replace(/\/+$/, ''))
