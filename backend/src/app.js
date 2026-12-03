@@ -60,6 +60,14 @@ app.use('/api/alerts', alertRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/import-export', importExportRoutes);
 
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Stockroom Inventory Management API is running.',
+    health: '/api/health',
+  });
+});
+
 app.use((_req, res) => {
   res.status(404).json({ message: 'Route not found' });
 });
