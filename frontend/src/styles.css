@@ -397,6 +397,7 @@ a {
 
 .main-area {
   min-height: 100vh;
+  min-width: 0;
   margin-left: 248px;
   display: flex;
   flex-direction: column;
@@ -531,8 +532,8 @@ a {
 }
 
 .content {
-  width: min(1400px, 100%);
-  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
   padding: 28px 32px 48px;
 }
 
@@ -1141,6 +1142,8 @@ tbody tr:hover {
    ========================================================================== */
 .dashboard-v2 {
   display: grid;
+  width: 100%;
+  min-width: 0;
   gap: 20px;
 }
 
@@ -2215,6 +2218,18 @@ tbody tr:hover {
 
   .topbar-search {
     width: 210px;
+  }
+}
+
+@media (max-width: 1279px) {
+  .category-chart-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1023px) {
+  .dashboard-lower-grid {
+    grid-template-columns: 1fr;
   }
 }
 

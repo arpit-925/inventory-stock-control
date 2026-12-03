@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Box, Eye, EyeOff, Info, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { messageFrom, wakeServer } from '../api.js';
 import AuthPreviewPane from '../components/AuthPreviewPane.jsx';
@@ -149,29 +149,6 @@ export default function Login() {
           <div className="auth-footer">
             New to Stockroom? <Link to="/signup">Create workspace</Link>
           </div>
-
-          {/* Evaluator demo credentials guide (not prefilled, no exposed secrets) */}
-          <details className="demo-disclosure-box">
-            <summary>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <Info size={14} /> Evaluator Demo Guide
-              </span>
-            </summary>
-            <div className="demo-disclosure-content">
-              <p style={{ margin: 0 }}>
-                On seeded demo deployments, the pre-configured accounts are:
-              </p>
-              <div>
-                <strong>Manager:</strong> <code>manager@stockroom.demo</code>
-              </div>
-              <div>
-                <strong>Staff:</strong> <code>staff.one@stockroom.demo</code>
-              </div>
-              <p style={{ margin: '4px 0 0', fontSize: '10.5px', color: '#94A3B8' }}>
-                Passwords match the values defined in <code>backend/.env</code> (<code>SEED_MANAGER_PASSWORD</code> and <code>SEED_STAFF_PASSWORD</code>).
-              </p>
-            </div>
-          </details>
         </div>
 
         <div className="auth-left-footer">
