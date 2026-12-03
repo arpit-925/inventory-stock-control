@@ -1,10 +1,12 @@
 # AI prompts
 
-This is a plain-language record of the main prompts used on Stockroom, in the order they came up. The original long prompts are summarized here so the important request, result, and follow-up are easy to read.
+## Source and completeness note
+
+The entries below are retrospective summaries, not verbatim prompts. The original conversation transcripts for the early implementation are not present in the repository, so their exact wording, chronology, and completeness cannot be verified or reconstructed honestly. Treat the summaries as project notes, not as the assignment's required prompt evidence. Preserve future prompt records verbatim if a complete prompt-history deliverable is required.
 
 ## Getting the project started
 
-### Prompt
+### Prompt summary (not verbatim)
 
 Inspect the existing repository, explain what is already there and what is missing, then begin the first implementation phase. Keep the light design and build the application in stages instead of generating everything at once.
 
@@ -18,7 +20,7 @@ The first dependency install ran into a sandbox cache restriction. After moving 
 
 ## Building the inventory workflows
 
-### Prompt
+### Prompt summary (not verbatim)
 
 Continue from the Phase 1 handoff and implement the required inventory features in stages. Preserve the light theme and existing architecture, test the workflows, document the work, and be clear about anything that has not been verified.
 
@@ -32,7 +34,7 @@ An early Mongoose validation hook used a `next` callback that the installed Mong
 
 ## Investigating item editing in production
 
-### Prompt
+### Prompt summary (not verbatim)
 
 The first item-edit request asked to trace the edit form through Axios, authentication, the item route, validation, and MongoDB; investigate the deployed `PATCH` network error; preserve manager-only editing and ledger-derived stock; improve error handling; and run the relevant checks.
 
@@ -46,7 +48,7 @@ You pointed out that Render already had the Vercel URL in `CLIENT_URL`. That mad
 
 ## Checking the complete create and edit flow
 
-### Prompt
+### Prompt summary (not verbatim)
 
 The follow-up asked to verify manager item creation and editing end to end, including validation, duplicate SKUs, permissions, persistence, and the effect on stock. It also asked for integration coverage and explicitly said not to claim success without a successful test.
 

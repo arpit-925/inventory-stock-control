@@ -46,11 +46,11 @@ A log of the real technical choices that shaped Stockroom—where another option
 - **Rejected:** `HttpOnly` cookie-based sessions.
 - **Why:** Because the frontend is hosted on Vercel and the API on Render (two different domains), cross-site cookies require `SameSite=None; Secure` and are frequently blocked or stripped by iOS Safari ITP and strict mobile browser privacy settings. Bearer headers in `sessionStorage` avoid cross-domain cookie issues completely while keeping the backend stateless.
 
-## Decision 8: Scope staff dashboard metrics and low-stock alerts to assigned locations
+## Decision 8: Keep low-stock alerts global while scoping location analytics
 
-- **Chose:** Filter ledger quantities to the signed-in staff member's assigned locations before calculating dashboard stats and low-stock alerts.
-- **Rejected:** Showing company-wide stock totals and alerts to all users regardless of role.
-- **Why:** Warehouse staff can only record movements at their assigned locations, so showing them low-stock alerts for warehouses they cannot access is noisy and confusing. Managers see global totals; staff see their own operational scope.
+- **Chose:** Calculate low-stock status from total stock across all locations for both roles, matching the assignment's alert definition and keeping the dashboard metric, alert list, and badge consistent. Staff movement history and location breakdowns remain scoped to assigned locations.
+- **Previously chose:** Scope staff low-stock calculations to assigned locations.
+- **Why changed:** That made staff dashboard counts disagree with the shared alert list and badge, and did not follow the assignment's global-total definition. The global alert summaries expose item-level stock alert information to staff, which is the trade-off required for consistent low-stock reporting; movement details stay scoped.
 
 ## Decision 9: Neutralize spreadsheet formulas in CSV stock exports
 

@@ -45,14 +45,20 @@ router.get('/', requireAuth, async (req, res) => {
   const chartStart = new Date(monday);
   chartStart.setUTCDate(chartStart.getUTCDate() - (weeks - 1) * 7);
 
-  const lowStockScopeStages = requestedLocation ? stockScopeStages : [];
   const lowStockPipeline = [
-    { $match: { isArchived: false } }, ledgerStockLookup, ledgerStockFields(), ...lowStockScopeStages,
+    // Alert count/list use the global ledger balance, regardless of dashboard
+    // location or staff scope, so every surface reports the same definition.
+    { $match: { isArchived: false } }, ledgerStockLookup, ledgerStockFields(),
     { $match: { $expr: { $lte: ['$onHand', '$reorderLevel'] } } },
+  ];
+  const activeAlertStages = [
+    { $lookup: { from: 'alertstates', localField: '_id', foreignField: 'item', as: 'alertState' } },
+    { $set: { isAlertDismissed: { $ifNull: [{ $arrayElemAt: ['$alertState.isDismissed', 0] }, false] } } },
+    { $match: { isAlertDismissed: false } },
   ];
   const [activeItems, lowStock, movementsToday, distinctItemsMoved, categoryStock, locationStock, movementWeeks, recentMovements, lowStockItems] = await Promise.all([
     Item.countDocuments({ isArchived: false }),
-    Item.aggregate([...lowStockPipeline, { $count: 'count' }]),
+    Item.aggregate([...lowStockPipeline, ...activeAlertStages, { $count: 'count' }]),
     Movement.countDocuments({ ...movementAccess, createdAt: { $gte: today } }),
     Movement.distinct('item', { ...movementAccess, createdAt: { $gte: monday } }),
     Item.aggregate([
@@ -75,7 +81,7 @@ router.get('/', requireAuth, async (req, res) => {
     Movement.find(movementAccess).sort({ createdAt: -1, _id: -1 }).limit(6)
       .populate('item', 'sku name unit').populate('location sourceLocation destinationLocation', 'name code').populate('recordedBy', 'name'),
     Item.aggregate([
-      ...lowStockPipeline,
+      ...lowStockPipeline, ...activeAlertStages,
       { $lookup: { from: 'categories', localField: 'category', foreignField: '_id', as: 'category' } }, { $unwind: { path: '$category', preserveNullAndEmptyArrays: true } },
       { $project: { sku: 1, name: 1, category: '$category.name', onHand: 1, reorderLevel: 1 } },
       { $sort: { onHand: 1, name: 1 } }, { $limit: 6 },

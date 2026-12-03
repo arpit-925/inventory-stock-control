@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, LockKeyhole, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, LockKeyhole, Plus, Search, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { api, messageFrom } from '../api.js';
 import { useAuth } from '../auth.jsx';
@@ -23,6 +23,17 @@ export default function Movements() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selectedMovement, setSelectedMovement] = useState(null);
+  const [lookupCode, setLookupCode] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupStatus, setLookupStatus] = useState(null);
+  const lookupInputRef = useRef(null);
+  const quantityInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!open || reviewing) return undefined;
+    const timer = window.setTimeout(() => lookupInputRef.current?.focus(), 30);
+    return () => window.clearTimeout(timer);
+  }, [open, reviewing]);
 
   useEffect(() => {
     if (!selectedMovement) return undefined;
@@ -74,6 +85,32 @@ export default function Movements() {
   function closeForm() {
     setOpen(false);
     setReviewing(false);
+    setLookupCode('');
+    setLookupStatus(null);
+  }
+
+  async function lookupItem() {
+    const code = lookupCode.trim();
+    if (!code || lookingUp) return;
+    setLookingUp(true);
+    setLookupStatus(null);
+    try {
+      const { data } = await api.get('/items/lookup', { params: { code } });
+      setItems((prev) => {
+        const exists = prev.some((entry) => entry._id === data._id);
+        return exists ? prev.map((entry) => (entry._id === data._id ? data : entry)) : [data, ...prev];
+      });
+      setForm((current) => ({ ...current, item: data._id }));
+      setLookupStatus({
+        type: 'success',
+        message: `Selected ${data.name} (${data.sku}${data.barcode ? ` · ${data.barcode}` : ''}) · ${data.unit}`,
+      });
+      window.setTimeout(() => quantityInputRef.current?.focus(), 0);
+    } catch (problem) {
+      setLookupStatus({ type: 'error', message: messageFrom(problem) });
+    } finally {
+      setLookingUp(false);
+    }
   }
 
   async function submit(event) {
@@ -137,8 +174,42 @@ export default function Movements() {
         </div>
         <div className="movement-form-section"><div><strong>Item and quantity</strong><small>Select the inventory item and transaction amount.</small></div>
           <div className="form-grid">
-            <label className="wide">Inventory item<select required value={form.item} onChange={(event) => setForm({ ...form, item: event.target.value })}><option value="">Select an item</option>{items.filter((item) => !item.isArchived).map((item) => <option key={item._id} value={item._id}>{item.sku} · {item.name}</option>)}</select></label>
-            <label>Quantity<input required min="0.001" step="any" type="number" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} /><small className="field-hint">Must be greater than zero</small></label>
+            <div className="wide lookup-field">
+              <span className="lookup-label">Scan barcode or enter SKU</span>
+              <div className="lookup-row">
+                <input
+                  ref={lookupInputRef}
+                  type="text"
+                  value={lookupCode}
+                  disabled={lookingUp || saving}
+                  onChange={(event) => { setLookupCode(event.target.value); if (lookupStatus) setLookupStatus(null); }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      lookupItem();
+                    }
+                  }}
+                  placeholder="Scan barcode or type SKU, then press Enter"
+                  aria-label="Scan barcode or enter SKU"
+                />
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={lookupItem}
+                  disabled={lookingUp || saving || !lookupCode.trim()}
+                >
+                  <Search size={15} />
+                  {lookingUp ? 'Finding…' : 'Find'}
+                </button>
+              </div>
+              {lookupStatus && (
+                <div className={`lookup-feedback ${lookupStatus.type}`} role="status">
+                  {lookupStatus.message}
+                </div>
+              )}
+            </div>
+            <label className="wide">Inventory item<select required value={form.item} onChange={(event) => { setForm({ ...form, item: event.target.value }); setLookupStatus(null); }}><option value="">Select an item</option>{items.filter((item) => !item.isArchived).map((item) => <option key={item._id} value={item._id}>{item.sku}{item.barcode ? ` · ${item.barcode}` : ''} · {item.name}</option>)}</select></label>
+            <label>Quantity<input ref={quantityInputRef} required min="0.001" step="any" type="number" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} /><small className="field-hint">Must be greater than zero</small></label>
             {form.type === 'adjustment' && <><label>Direction<select value={form.adjustmentDirection} onChange={(event) => setForm({ ...form, adjustmentDirection: event.target.value })}><option value="increase">Increase</option><option value="decrease">Decrease</option></select></label><label className="wide">Reason<input required maxLength="500" value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Explain the inventory correction" /></label></>}
           </div>
         </div>

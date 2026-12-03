@@ -12,8 +12,12 @@ import { ledgerStockLookup, ledgerStockFields, ensureInventoryGuard, lockInvento
 
 const router = Router();
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
+const optionalBarcode = z.preprocess(
+  (value) => (value === undefined ? undefined : value === null ? '' : String(value).trim()),
+  z.string().max(128).optional(),
+);
 const itemInput = z.object({
-  sku: z.string().trim().min(1).max(64), name: z.string().trim().min(1).max(160),
+  sku: z.string().trim().min(1).max(64), barcode: optionalBarcode, name: z.string().trim().min(1).max(160),
   description: z.string().max(2000).optional(), unit: z.string().trim().min(1).max(32),
   category: objectId, reorderLevel: z.number().min(0),
 });
@@ -25,10 +29,19 @@ router.get('/', requireAuth, async (req, res) => {
   const filter = {};
   if (req.query.archived === 'true') filter.isArchived = true;
   else if (req.query.archived !== 'all') filter.isArchived = false;
-  if (req.query.category && mongoose.isValidObjectId(req.query.category)) filter.category = new mongoose.Types.ObjectId(req.query.category);
+  if (req.query.category) {
+    if (!mongoose.isValidObjectId(req.query.category) || !(await Category.exists({ _id: req.query.category }))) {
+      return res.status(400).json({ message: 'Invalid category filter' });
+    }
+    filter.category = new mongoose.Types.ObjectId(req.query.category);
+  }
   if (req.query.q) {
     const term = escapeRegex(String(req.query.q).slice(0, 100));
-    filter.$or = [{ name: { $regex: term, $options: 'i' } }, { sku: { $regex: term, $options: 'i' } }];
+    filter.$or = [
+      { name: { $regex: term, $options: 'i' } },
+      { sku: { $regex: term, $options: 'i' } },
+      { barcode: { $regex: term, $options: 'i' } },
+    ];
   }
   const assignedLocations = req.user.role === 'staff'
     ? await StaffLocationAssignment.find({ staff: req.user._id }).distinct('location')
@@ -38,12 +51,16 @@ router.get('/', requireAuth, async (req, res) => {
   const sortDirection = req.query.direction === 'desc' ? -1 : 1;
   const pipeline = [
     { $match: filter }, ledgerStockLookup, ledgerStockFields(),
+    { $set: { isLowStock: { $lte: ['$onHand', '$reorderLevel'] } } },
   ];
   if (assignedLocations) pipeline.push({ $set: {
     stockByLocation: { $filter: { input: '$stockByLocation', as: 'entry', cond: { $in: ['$$entry.location', assignedLocations] } } },
   } }, { $set: { onHand: { $sum: '$stockByLocation.quantity' } } });
-  if (req.query.lowStock === 'true') pipeline.push({ $match: { $expr: { $lte: ['$onHand', '$reorderLevel'] } } });
-  if (req.query.location && mongoose.isValidObjectId(req.query.location)) {
+  if (req.query.lowStock === 'true') pipeline.push({ $match: { isLowStock: true } });
+  if (req.query.location) {
+    if (!mongoose.isValidObjectId(req.query.location) || !(await Location.exists({ _id: req.query.location }))) {
+      return res.status(400).json({ message: 'Invalid location filter' });
+    }
     const locationId = new mongoose.Types.ObjectId(req.query.location);
     pipeline.push({ $match: { $expr: { $gt: [{ $size: { $filter: { input: '$stockByLocation', as: 'stock', cond: { $and: [{ $eq: ['$$stock.location', locationId] }, { $gt: ['$$stock.quantity', 0] }] } } } }, 0] } } });
   }
@@ -52,7 +69,7 @@ router.get('/', requireAuth, async (req, res) => {
       { $sort: { [sortField]: sortDirection, _id: 1 } }, { $skip: (page - 1) * limit }, { $limit: limit },
       { $lookup: { from: 'categories', localField: 'category', foreignField: '_id', as: 'category' } },
       { $unwind: { path: '$category', preserveNullAndEmptyArrays: true } },
-      { $project: { sku: 1, name: 1, description: 1, unit: 1, category: { _id: '$category._id', name: '$category.name' }, reorderLevel: 1, isArchived: 1, onHand: 1, stockByLocation: 1, createdAt: 1, updatedAt: 1 } },
+      { $project: { sku: 1, barcode: 1, name: 1, description: 1, unit: 1, category: { _id: '$category._id', name: '$category.name' }, reorderLevel: 1, isArchived: 1, isLowStock: 1, onHand: 1, stockByLocation: 1, createdAt: 1, updatedAt: 1 } },
     ],
     metadata: [{ $count: 'total' }],
   } });
@@ -75,11 +92,45 @@ router.post('/', requireAuth, requireRole('manager'), async (req, res) => {
   let item;
   try {
     await session.withTransaction(async () => {
-      [item] = await Item.create([{ ...input, createdBy: req.user._id }], { session });
+      [item] = await Item.create([{ ...input, barcode: input.barcode || undefined, createdBy: req.user._id }], { session });
       await ItemTimeline.create([{ item: item._id, eventType: 'item_created', performedBy: req.user._id }], { session });
     });
   } finally { await session.endSession(); }
   return res.status(201).json(item);
+});
+
+router.get('/lookup', requireAuth, async (req, res) => {
+  const { code } = z.object({ code: z.string().trim().min(1, 'Enter a barcode or SKU').max(128) }).parse({
+    code: req.query.code ?? req.query.q,
+  });
+  const normalized = code.trim().toUpperCase();
+  const assignedLocations = req.user.role === 'staff'
+    ? await StaffLocationAssignment.find({ staff: req.user._id }).distinct('location')
+    : null;
+  const pipeline = [
+    { $match: { isArchived: false, $or: [{ barcode: normalized }, { sku: normalized }] } },
+    ledgerStockLookup,
+    ledgerStockFields(),
+    { $set: { isLowStock: { $lte: ['$onHand', '$reorderLevel'] } } },
+    ...(assignedLocations ? [{
+      $set: {
+        stockByLocation: { $filter: { input: '$stockByLocation', as: 'entry', cond: { $in: ['$$entry.location', assignedLocations] } } },
+      },
+    }, { $set: { onHand: { $sum: '$stockByLocation.quantity' } } }] : []),
+    { $lookup: { from: 'categories', localField: 'category', foreignField: '_id', as: 'category' } },
+    { $unwind: { path: '$category', preserveNullAndEmptyArrays: true } },
+    { $project: { sku: 1, barcode: 1, name: 1, description: 1, unit: 1, category: { _id: '$category._id', name: '$category.name' }, reorderLevel: 1, isArchived: 1, isLowStock: 1, onHand: 1, stockByLocation: 1 } },
+    { $limit: 1 },
+  ];
+  const [item] = await Item.aggregate(pipeline);
+  if (!item) return res.status(404).json({ message: 'No active item found matching that barcode or SKU' });
+  const stockLocationIds = [...new Set((item.stockByLocation || []).map((entry) => String(entry.location)))];
+  const locations = await Location.find({ _id: { $in: stockLocationIds } }).select('name code');
+  const locationMap = new Map(locations.map((location) => [String(location._id), location]));
+  return res.json({
+    ...item,
+    stockByLocation: (item.stockByLocation || []).map((entry) => ({ ...entry, location: locationMap.get(String(entry.location)) || entry.location })),
+  });
 });
 
 router.get('/:id', requireAuth, async (req, res) => {
@@ -109,7 +160,13 @@ router.get('/:id', requireAuth, async (req, res) => {
     }
     return row;
   });
-  return res.json({ item, stockByLocation: stockByLocation.map((entry) => ({ ...entry, location: locationMap.get(String(entry.location)) || entry.location })), movements: safeMovements, timeline });
+  return res.json({
+    item,
+    isLowStock: (stockRows[0]?.onHand || 0) <= item.reorderLevel,
+    stockByLocation: stockByLocation.map((entry) => ({ ...entry, location: locationMap.get(String(entry.location)) || entry.location })),
+    movements: safeMovements,
+    timeline,
+  });
 });
 
 router.patch('/:id', requireAuth, requireRole('manager'), async (req, res) => {
@@ -129,11 +186,16 @@ router.patch('/:id', requireAuth, requireRole('manager'), async (req, res) => {
       }
       const events = [];
       let reorderLevelChanged = false;
-      for (const field of ['name', 'category', 'reorderLevel']) {
-        if (input[field] !== undefined && String(input[field]) !== String(item[field])) {
+      for (const field of ['sku', 'barcode', 'name', 'description', 'unit', 'category', 'reorderLevel']) {
+        if (input[field] !== undefined) {
+          const normalizedValue = field === 'sku' ? input[field].trim().toUpperCase()
+            : field === 'barcode' ? (input[field].trim().toUpperCase() || undefined)
+              : ['description', 'unit'].includes(field) ? input[field].trim()
+                : input[field];
+          if (String(normalizedValue ?? '') === String(item[field] ?? '')) continue;
           if (field === 'reorderLevel') reorderLevelChanged = true;
-          let oldValue = item[field];
-          let newValue = input[field];
+          let oldValue = item[field] ?? null;
+          let newValue = normalizedValue ?? null;
           if (field === 'category') {
             const [oldCategory, newCategory] = await Promise.all([
               Category.findById(item.category).select('name').session(session),
@@ -145,7 +207,9 @@ router.patch('/:id', requireAuth, requireRole('manager'), async (req, res) => {
           events.push({ item: item._id, eventType: 'field_changed', field, oldValue, newValue, performedBy: req.user._id });
         }
       }
-      Object.assign(item, input);
+      const patch = { ...input };
+      if (Object.hasOwn(patch, 'barcode')) patch.barcode = patch.barcode || undefined;
+      Object.assign(item, patch);
       await item.save({ session });
       if (events.length) await ItemTimeline.insertMany(events, { session });
       if (reorderLevelChanged) await updateAlertCycle(item, session, { forceReopen: true });

@@ -166,7 +166,7 @@ export default function Layout() {
               <span className="status-dot active" />
             </div>
             <div className="sidebar-status-sub">
-              <span>Replica Set Active</span>
+              <span>Movement ledger</span>
             </div>
           </div>
 

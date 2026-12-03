@@ -331,8 +331,8 @@ export default function Dashboard() {
             <Panel
               title="Needs attention"
               action={
-                <span className={`badge ${data.lowStockItems.length > 0 ? 'warning' : 'success'}`}>
-                  {data.lowStockItems.length} {data.lowStockItems.length === 1 ? 'alert' : 'alerts'}
+                <span className={`badge ${data.metrics.lowStock > 0 ? 'warning' : 'success'}`}>
+                  {number(data.metrics.lowStock)} {data.metrics.lowStock === 1 ? 'alert' : 'alerts'}
                 </span>
               }
               className="low-stock-panel"

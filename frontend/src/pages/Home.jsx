@@ -264,7 +264,7 @@ export default function Home() {
             <div className="spotlight-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <strong style={{ fontSize: '14px', color: '#0F172A' }}>Your locations</strong>
-                <span className="badge success">Replica Set Active</span>
+                <span className="badge success">Ledger-based stock</span>
               </div>
 
               <div className="spotlight-card-stats">

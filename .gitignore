@@ -7,6 +7,8 @@ target/
 __pycache__/
 venv/
 .env
+.env.*
+!.env.example
 .env.local
 .env.*.local
 *.log

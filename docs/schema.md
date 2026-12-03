@@ -10,8 +10,10 @@ All data lives in MongoDB through Mongoose models (`backend/src/models/`). Unles
 - `email`: `String` (required, unique, lowercased, trimmed)
 - `passwordHash`: `String` (required, `select: false`)
 - `role`: `String` (`'manager' | 'staff'`, required)
+- `isInitialManager`: `Boolean` (default `false`, hidden from reads, immutable; true only on a public first-manager registration)
 - `isActive`: `Boolean` (default `true`)
 - `createdAt`, `updatedAt`: `Date`
+- Index: unique partial `{ isInitialManager: true }`, allowing only one initial-manager marker without restricting other manager accounts. This database index serializes concurrent initial public registrations.
 
 ### 2. `categories` (`Category.js`)
 - `_id`: `ObjectId`
@@ -71,7 +73,7 @@ All data lives in MongoDB through Mongoose models (`backend/src/models/`). Unles
 - `_id`: `ObjectId`
 - `item`: `ObjectId` -> `Item` (required, immutable)
 - `eventType`: `String` (`'item_created' | 'field_changed' | 'note'`, required, immutable)
-- `field`: `String` (`'name' | 'category' | 'reorderLevel' | null`, default `null`, immutable)
+- `field`: `String` (`'sku' | 'name' | 'description' | 'unit' | 'category' | 'reorderLevel' | null`, default `null`, immutable)
 - `oldValue`: `Mixed` (immutable)
 - `newValue`: `Mixed` (immutable)
 - `note`: `String` (trimmed, max 2000, immutable)
@@ -108,9 +110,12 @@ All data lives in MongoDB through Mongoose models (`backend/src/models/`). Unles
 
 ## Database constraints vs. application code
 
-- **Enforced by the database (MongoDB indexes & Mongoose schema):**
-  - Uniqueness for `users.email`, `categories.name`, `locations.code`, `items.sku`, `alertstates.item`, `inventoryguards.item`, and the `(staff, location)` pair on `stafflocationassignments`. Database indexes are the only safe way to prevent duplicates under concurrent requests.
-  - Field types, enums, string lengths, positive quantities, and `immutable: true` on `Movement` and `ItemTimeline` fields.
+- **Enforced by MongoDB indexes:**
+  - Uniqueness for `users.email`, `users.isInitialManager: true` (partial index), `categories.name`, `locations.code`, `items.sku`, `alertstates.item`, `inventoryguards.item`, and the `(staff, location)` pair on `stafflocationassignments`. Database indexes are the only safe way to prevent duplicates under concurrent requests.
+- **Enforced by Mongoose/application code, not database constraints:**
+  - Field types, enums, string lengths, positive quantities, and immutable fields on `Movement` and `ItemTimeline`.
+  - Mongoose middleware rejects update, replacement, bulk-write, and delete operations for movements and timeline events; document `save()` cannot rewrite an existing event.
+  - The API exposes create/read paths but no movement or timeline update/delete endpoints. Direct MongoDB collection writes can bypass these protections.
 - **Enforced by application code (Zod, middleware, and `services/inventory.js`):**
   - Role and location-assignment authorization (`requireRole`, `requireLocationAccess`), because permissions depend on the authenticated `req.user`.
   - Referential and active-state checks (e.g., blocking movements on archived items or inactive locations, blocking deletion of categories still referenced by items).

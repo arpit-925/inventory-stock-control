@@ -95,9 +95,9 @@ Each movement records the relevant item, quantity, location information, actor, 
 ### 4. Append-Only Stock Ledger
 Stockroom follows a ledger-based inventory model:
 - Stock movements are treated as permanent records.
-- Existing movement records cannot be edited or deleted.
+- The API exposes no movement update/delete route, and Mongoose middleware rejects application-level updates and deletes.
 - On-hand stock is derived from movement records.
-- Transfers are processed atomically inside a MongoDB transaction.
+- Stock-changing operations use MongoDB transactions and fail safely if the deployment does not support them.
 - Issues and transfers that would result in negative stock are rejected.
 - Adjustments require a reason.
 
@@ -107,6 +107,7 @@ This approach provides traceability and prevents direct manipulation of stock qu
 - Support multiple staff members per location.
 - Assign one staff member to multiple locations.
 - Restrict staff movement operations to assigned locations.
+- Staff on-hand quantities are limited to assigned locations; low-stock status uses the required global total.
 - Allow managers to operate across all locations.
 - Restrict assignment management to managers.
 
@@ -198,7 +199,7 @@ cd backend
 npm install
 ```
 
-Create a `.env` file inside `backend/` (you can copy `backend/.env.example`):
+Create a `.env` file inside `backend/` and add:
 
 ```env
 PORT=5000
@@ -282,6 +283,10 @@ The backend exposes a health endpoint at `GET /api/health`. A successful respons
 }
 ```
 
+## Database-backed tests
+
+The API, workflow, and ledger integration suites require a dedicated MongoDB replica-set database supplied through `TEST_MONGODB_URI`. Use a disposable test cluster/database only; these suites drop their uniquely named test database during teardown. They do not fall back to `MONGODB_URI`. Without `TEST_MONGODB_URI`, Node's test runner reports those cases as skipped.
+
 ## Security and Data Integrity
 
 - Password hashing using `bcryptjs` (12 salt rounds).
@@ -292,8 +297,8 @@ The backend exposes a health endpoint at `GET /api/health`. A successful respons
 - Configurable multi-origin CORS (`CLIENT_URL`) and `OPTIONS` preflight handling.
 - Security headers using `helmet`.
 - Environment-based configuration.
-- Immutable stock movement records.
-- Atomic stock transfers using MongoDB transactions.
+- Append-only stock movement records enforced through the application and Mongoose model middleware.
+- Transactional stock operations (requires a replica-set-capable MongoDB deployment).
 - Server-side validation to prevent negative stock.
 
 ## Deployment
@@ -308,7 +313,7 @@ The backend exposes a health endpoint at `GET /api/health`. A successful respons
 1. Create and configure a MongoDB Atlas cluster (MongoDB transactions require a replica-set-capable deployment, which Atlas provides).
 2. Configure backend environment variables in Render (`NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=1d`, `CLIENT_URL`).
    - Set `CLIENT_URL` to your deployed Vercel frontend URL(s) without trailing slashes (comma-separated if supporting multiple origins).
-3. Deploy the Express backend on Render (configured in `render.yaml`) and verify `/api/health`.
+3. Configure the existing Render web service to run `npm start` from `backend/`, set the backend variables above, and verify `/api/health`. This repository does not include a Render Blueprint file.
 4. Configure `VITE_API_URL=https://inventory-stock-control-joog.onrender.com/api` in Vercel.
 5. Deploy the frontend through Vercel (`frontend/vercel.json` handles SPA route rewrites).
 6. Seed the database (`npm run seed`) and verify login and workflows using both manager and staff accounts.
@@ -320,17 +325,14 @@ inventory-stock-control/
 ├── backend/
 │   ├── src/
 │   │   ├── config/         # Environment and MongoDB connection setup
-│   │   ├── controllers/
 │   │   ├── middleware/     # Auth, role/location guards, rate limiter
 │   │   ├── models/         # Mongoose schemas (Item, Movement, Location, etc.)
 │   │   ├── routes/         # Express API routes
 │   │   ├── scripts/        # Database seed script
 │   │   ├── services/       # Ledger and inventory business logic
 │   │   ├── utils/          # CSV parser/formatter utilities
-│   │   ├── validators/
 │   │   ├── app.js          # Express app, CORS, Helmet, route mounting
 │   │   └── server.js       # Server entrypoint
-│   ├── .env.example
 │   └── package.json
 ├── frontend/
 │   ├── src/
@@ -356,7 +358,6 @@ inventory-stock-control/
 │   ├── decisions.md        # Technical decisions and trade-offs
 │   ├── plan.md             # Development sessions and priorities
 │   └── schema.md           # Database models, relationships, and constraints
-├── render.yaml
 ├── SUBMISSION.md
 └── README.md
 ```

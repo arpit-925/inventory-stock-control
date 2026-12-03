@@ -56,7 +56,7 @@ const detailedFeatures = [
     description: 'Every physical change to your inventory is memorialized as an immutable ledger event. Receipts add units with supplier references; issues deduct stock with department or customer references while strictly rejecting insufficient stock.',
     points: [
       'Two-step review interface showing real-time location availability before submission.',
-      'Negative stock prevention verified directly inside transaction snapshots.',
+      'Stock sufficiency is checked against the ledger inside MongoDB transactions.',
       'Immutable audit logging attaching the recording user, timestamp, and reference note.',
     ],
   },

@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import mongoose from 'mongoose';
 import { z } from 'zod';
 import User from '../models/User.js';
 import { env } from '../config/env.js';
@@ -33,59 +32,24 @@ router.get('/setup-status', async (_req, res) => {
 
 router.post('/register', authRateLimiter, async (req, res, next) => {
   const input = registerSchema.parse(req.body);
-  const session = await mongoose.startSession();
+  if (!env.jwtSecret || env.jwtSecret.length < 32) {
+    return res.status(503).json({ message: 'Authentication is not configured with a strong secret' });
+  }
+
   try {
-    let user;
-    try {
-      await session.withTransaction(async () => {
-        const managerExists = await User.findOne({ role: 'manager' }).session(session);
-        if (managerExists) {
-          const err = new Error('Workspace has already been initialized. Please sign in or contact your workspace manager.');
-          err.status = 403;
-          throw err;
-        }
-        const duplicate = await User.findOne({ email: input.email }).session(session);
-        if (duplicate) {
-          const err = new Error('An account with this email address already exists');
-          err.status = 409;
-          throw err;
-        }
-        const passwordHash = await bcrypt.hash(input.password, 12);
-        const [created] = await User.create([{
-          name: input.name,
-          email: input.email,
-          passwordHash,
-          role: 'manager',
-          isActive: true,
-        }], { session });
-        user = created;
-      });
-    } catch (txError) {
-      if (txError.message?.includes('replica set') || txError.code === 20) {
-        const managerExists = await User.findOne({ role: 'manager' });
-        if (managerExists) {
-          return res.status(403).json({ message: 'Workspace has already been initialized. Please sign in or contact your workspace manager.' });
-        }
-        const duplicate = await User.findOne({ email: input.email });
-        if (duplicate) {
-          return res.status(409).json({ message: 'An account with this email address already exists' });
-        }
-        const passwordHash = await bcrypt.hash(input.password, 12);
-        user = await User.create({
-          name: input.name,
-          email: input.email,
-          passwordHash,
-          role: 'manager',
-          isActive: true,
-        });
-      } else {
-        throw txError;
-      }
+    if (await User.exists({ role: 'manager' })) {
+      return res.status(403).json({ message: 'Workspace has already been initialized. Please sign in or contact your workspace manager.' });
     }
 
-    if (!env.jwtSecret || env.jwtSecret.length < 32) {
-      return res.status(503).json({ message: 'Authentication is not configured with a strong secret' });
-    }
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    const user = await User.create({
+      name: input.name,
+      email: input.email,
+      passwordHash,
+      role: 'manager',
+      isInitialManager: true,
+      isActive: true,
+    });
     const token = jwt.sign({ sub: user.id, role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
     return res.status(201).json({
       token,
@@ -93,9 +57,15 @@ router.post('/register', authRateLimiter, async (req, res, next) => {
       isInitialManager: true,
     });
   } catch (error) {
+    if (error?.code === 11000) {
+      if (await User.exists({ role: 'manager' })) {
+        return res.status(403).json({ message: 'Workspace has already been initialized. Please sign in or contact your workspace manager.' });
+      }
+      if (await User.exists({ email: input.email })) {
+        return res.status(409).json({ message: 'An account with this email address already exists' });
+      }
+    }
     return next(error);
-  } finally {
-    await session.endSession();
   }
 });
 

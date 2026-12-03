@@ -38,6 +38,14 @@ app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '5mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'Stockroom Inventory Management API is running.',
+    health: '/api/health',
+  });
+});
+
 app.get('/api/health', (_req, res) => {
   const database = databaseStatus();
   res.status(database === 'connected' ? 200 : 503).json({
@@ -77,6 +85,12 @@ app.use((error, _req, res, _next) => {
     return res.status(400).json({ message: 'Invalid request', issues: error.issues });
   }
   if (error?.code === 11000) {
+    if (error?.keyPattern?.barcode) {
+      return res.status(409).json({ message: 'An item with this barcode already exists' });
+    }
+    if (error?.keyPattern?.sku) {
+      return res.status(409).json({ message: 'An item with this SKU already exists' });
+    }
     return res.status(409).json({ message: 'A record with this value already exists' });
   }
   if (error?.name === 'ValidationError') {

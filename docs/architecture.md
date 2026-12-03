@@ -20,8 +20,8 @@ Stockroom is split into three straightforward layers that communicate over stand
 ## Where does each piece run?
 
 - **Frontend:** Built into static assets with Vite and hosted on **Vercel**. `frontend/vercel.json` rewrites client-side routes to `/index.html`.
-- **Backend:** Runs as a Node.js web service on **Render** (`https://inventory-stock-control-joog.onrender.com`, defined in `render.yaml`). Because Render's free tier sleeps after inactivity, `/login` fires a non-blocking `GET /api/health` request on mount to wake the server while the user types.
-- **Database:** Hosted on **MongoDB Atlas** as a replica set, which is required for multi-document ACID transactions.
+- **Backend:** Runs as a Node.js web service on **Render** (`https://inventory-stock-control-joog.onrender.com`). Render settings are maintained in the service dashboard; this repository has no `render.yaml`. Because Render's free tier sleeps after inactivity, `/login` fires a non-blocking `GET /api/health` request on mount to wake the server while the user types.
+- **Database:** Configured through `MONGODB_URI`. A replica-set-capable MongoDB deployment is required for ledger operations that call `withTransaction`; a connected standalone server is not sufficient. Production topology is outside this repository, so source code cannot prove the deployed topology.
 - **Local Development:** Vite runs on `http://localhost:5173` (proxying `/api` to `http://localhost:5000`), Express runs on `http://localhost:5000`, and MongoDB runs either on Atlas or a local `rs0` replica set.
 
 ## Representative request path: transferring stock end to end
@@ -34,7 +34,15 @@ Here is what happens when a warehouse staff member transfers stock from one loca
 4. **Validation:** Zod verifies that the IDs are valid, the two locations are different, and the quantity is a positive number.
 5. **Transaction & concurrency guard:** `services/inventory.js` confirms the item and both locations are active, ensures the item's `InventoryGuard` row exists, and opens a MongoDB transaction.
 6. **Ledger check & commit:** Inside the transaction, it increments the item's `InventoryGuard` version (serializing concurrent writes for that item so two competing requests cannot double-spend the same stock), aggregates the `Movement` ledger at `sourceLocation` to verify sufficient stock, inserts one immutable `transfer` movement, and updates `AlertState` if total stock crossed the reorder level.
-7. **Response:** MongoDB commits the movement and alert update atomically. Express returns `201 Created`, and the frontend updates the movement ledger view and refreshes the alert badge.
+7. **Response:** With transaction support available, MongoDB commits the movement and alert update atomically. If the transaction cannot run, the stock operation fails; it does not fall back to a non-atomic write. Express returns `201 Created` after commit, and the frontend refreshes the movement ledger and alert badge.
+
+## Append-only enforcement boundary
+
+Movement and item timeline documents are created by backend operations only. Their Mongoose schemas mark stored event fields immutable and reject Mongoose update, replacement, bulk-write, and delete operations. The API exposes no movement or timeline mutation routes. These are application-level protections: a database principal with direct collection-write access can bypass Mongoose middleware, so database credential and operator access remain part of the trust boundary.
+
+## Stock visibility and low-stock scope
+
+Staff inventory quantities and movement details are restricted to assigned locations. Low-stock classification is calculated from the global ledger total for the item to match the assignment definition; the API returns the classification without exposing the global quantity in staff inventory views. Dashboard low-stock metric/list and the alert navigation count use the same global calculation and active-dismissal state.
 
 ## What did we decide *not* to build, and why?
 

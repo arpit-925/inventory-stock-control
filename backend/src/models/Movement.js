@@ -29,4 +29,18 @@ movementSchema.pre('validate', function validateMovement() {
   if (this.type === 'adjustment' && (!this.reason || !this.adjustmentDirection)) this.invalidate('reason', 'Adjustments require a direction and reason');
 });
 
+function preventLedgerMutation() {
+  throw Object.assign(new Error('Stock movements are append-only'), { code: 'APPEND_ONLY' });
+}
+
+movementSchema.pre('save', { document: true, query: false }, function preventMovementSaveUpdate() {
+  if (!this.isNew) preventLedgerMutation();
+});
+movementSchema.pre('updateOne', { document: true, query: false }, preventLedgerMutation);
+movementSchema.pre('deleteOne', { document: true, query: false }, preventLedgerMutation);
+for (const method of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'findOneAndReplace', 'deleteOne', 'deleteMany', 'findOneAndDelete']) {
+  movementSchema.pre(method, preventLedgerMutation);
+}
+movementSchema.pre('bulkWrite', preventLedgerMutation);
+
 export default mongoose.model('Movement', movementSchema);
