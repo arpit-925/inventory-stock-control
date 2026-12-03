@@ -30,38 +30,6 @@ Use the following seeded accounts to explore the application.
 - Seeded demo data is included so the main workflows can be explored immediately after signing in.
 - Items support optional barcodes. Users can search by barcode or SKU and select items directly while recording stock movements. A USB barcode scanner operating as a keyboard input device can be used for faster entry.
 
-## Verification Status and Limitations
-
-The published demo accounts and read-only manager/staff API workflows were verified against the live service during the latest audit.
-
-A separate read-only MongoDB topology handshake confirmed that the production endpoint reports replica-set membership and logical-session support.
-
-The backend test suite was executed against the isolated `TEST_MONGODB_URI` database (`inventory_test`):
-
-- **25 tests passed**
-- **0 tests failed**
-- **1 test skipped**
-
-The skipped API integration test requires a separately running API server and its corresponding test environment variables.
-
-Database-backed workflow tests covered:
-
-- Stock ledger calculations and movement history.
-- MongoDB transaction behavior and atomic transfers.
-- Rollback behavior and insufficient-stock prevention.
-- Concurrent stock issues and transfers.
-- Staff location permissions and access restrictions.
-- Barcode and SKU lookup.
-- Barcode normalization, duplicate prevention, and archived-item lookup restrictions.
-
-The frontend production build completed successfully, and `git diff --check` reported no whitespace errors.
-
-**Testing limitations:**
-
-- Manual browser testing across different browsers has not yet been completed.
-- Physical USB barcode scanner testing has not yet been completed.
-- Production database write operations were not used for testing.
-- The production topology handshake confirms replica-set and session capability, but does not independently verify production transaction workflows.
 
 ## Technology Stack
 
@@ -90,7 +58,7 @@ The frontend production build completed successfully, and `git diff --check` rep
 
 ## Development Time
 
-Approximately **12 hours** across planning, implementation, debugging, and testing.
+Approximately **14-15 hours** across planning, implementation, debugging, and testing.
 
 ## What Would You Do Next, With Another 12 Hours?
 
